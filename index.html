@@ -12,6 +12,7 @@ header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px
 header label{display:flex;gap:5px;align-items:center;color:var(--mu)}
 select,input[type=number]{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px;width:auto}
 input[type=number]{width:84px}
+button{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 8px}
 .px{margin-inline-start:auto;font:600 18px ui-monospace,Consolas,monospace;color:var(--au);direction:ltr}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ln)}
 .dot.on{background:var(--g)}
@@ -40,12 +41,16 @@ th{color:var(--mu);font-weight:500}
 </head>
 <body>
 <header>
-  <label>الرمز <select id="sym"><option>PAXG</option><option>BTC</option><option>ETH</option></select></label>
+  <label>الرمز <select id="sym"><option>PAXG</option><option value="XAU">XAU ذهب حقيقي (BingX)</option><option>BTC</option><option>ETH</option></select></label>
   <label>Tick <input id="tick" type="number" step="any" min="0.0001"></label>
   <label>الفريم <select id="tf"><option value="60">1m</option><option value="180">3m</option><option value="300">5m</option></select></label>
   <label><input type="checkbox" id="x_bn" checked>Binance <i class="dot" id="s_bn"></i></label>
   <label><input type="checkbox" id="x_by" checked>Bybit <i class="dot" id="s_by"></i></label>
   <label><input type="checkbox" id="x_ok" checked>OKX <i class="dot" id="s_ok"></i></label>
+  <label><input type="checkbox" id="x_bx" checked>BingX <i class="dot" id="s_bx"></i></label>
+  <label>صفقة كبيرة $ <input id="blk" type="number" value="100000" step="10000"></label>
+  <label><input type="checkbox" id="snd">تنبيه صوتي</label>
+  <button id="dt">حفظ الصفقات CSV</button><button id="de">حفظ الأحداث CSV</button>
   <label>أقل قسط خيارات $ <input id="prem" type="number" value="20000" step="5000"></label>
   <span class="px" id="px">—</span>
 </header>
@@ -59,6 +64,7 @@ th{color:var(--mu);font-weight:500}
   <section class="wide"><h2>Options Flow (Deribit)</h2><div id="osum"></div>
     <div class="d" style="overflow:auto;max-height:320px"><table id="ot"></table></div>
     <div class="note" id="onote"></div></section>
+<section class="wide"><h2>الصفقات الكبيرة (بديل Options Flow للذهب)</h2><div id="bsum"></div><div class="d" style="overflow:auto;max-height:260px"><table id="bt"></table></div><div class="note">أي صفقة قيمتها فوق الحد المحدد في الأعلى. تُحفظ مع أحداث الجدران في المتصفح ويمكن تنزيلها CSV.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -68,15 +74,20 @@ const SYM={
   PAXG:{bn:'paxgusdt',by:'PAXGUSDT',ok:'PAXG-USDT-SWAP',ct:0.001,tick:0.5,opt:null}
 };
 const IMB=3, WF=5, ROWS=70, MAXC=400;
-let socks=[], S=null, rnd=null;
+SYM.BTC.bx='BTC-USDT';SYM.ETH.bx='ETH-USDT';SYM.PAXG.bx='PAXG-USDT';SYM.XAU={bx:'NCCOGOLD2USD-USDT',ct:1,tick:0.5,opt:null};
+let socks=[], S=null, AC=null;
+const REC={t:[],e:(()=>{try{return JSON.parse(localStorage.getItem('of_ev')||'[]')}catch(_){return[]}})()};
+function ev(...a){REC.e.push([Date.now(),...a]);if(REC.e.length>1000)REC.e.shift();try{localStorage.setItem('of_ev',JSON.stringify(REC.e))}catch(_){}}
+function beep(fr,n=1){if(!$('snd').checked)return;try{AC=AC||new AudioContext();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=fr;g.gain.value=0.15;o.connect(g);g.connect(AC.destination);const t=AC.currentTime+i*0.2;o.start(t);o.stop(t+0.12)}}catch(_){}}
+function dl(name,rows){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click()}
 const f=v=>v>=100?v.toFixed(0):v.toFixed(2);
 
-function conn(url,onopen,onmsg,ping,ex){
+function conn(url,onopen,onmsg,ping,ex,gz){
   let ws,dead=false,t;
   const go=()=>{
-    ws=new WebSocket(url);
+    ws=new WebSocket(url);if(gz)ws.binaryType='arraybuffer';
     ws.onopen=()=>{ex&&$('s_'+ex).classList.add('on');onopen&&onopen(ws);if(ping)t=setInterval(()=>ws.readyState==1&&ws.send(ping.m),ping.ms)};
-    ws.onmessage=e=>{try{onmsg(JSON.parse(e.data))}catch(_){}};
+    ws.onmessage=async e=>{try{let d=e.data;if(gz&&typeof d!='string'){d=await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}if(d==='Ping'){ws.send('Pong');return}onmsg(JSON.parse(d))}catch(_){}};
     ws.onclose=()=>{clearInterval(t);ex&&$('s_'+ex).classList.remove('on');if(!dead)setTimeout(go,3000)};
     ws.onerror=()=>ws.close();
   };
@@ -84,11 +95,14 @@ function conn(url,onopen,onmsg,ping,ex){
   return {close(){dead=true;clearInterval(t);ws&&ws.close()}};
 }
 
-function trade(ts,p,q,buy){
+function trade(ts,p,q,buy,ex){
   const st=Math.floor(ts/1000/S.tf)*S.tf, l=Math.round(p/S.tick);
   const c=S.can[st]||(S.can[st]={});
   (c[l]||(c[l]=[0,0]))[buy?1:0]+=q;
   S.last[l]=ts; S.px=p;
+  REC.t.push([ts,ex,S.k,p,q,buy?'BUY':'SELL']);if(REC.t.length>400000)REC.t.splice(0,50000);
+  const usd=p*q;
+  if(usd>=(+$('blk').value||1e12)){S.blocks.unshift({ts,ex,p,q,usd,buy});if(S.blocks.length>50)S.blocks.pop();ev('BLOCK',S.k,ex,buy?'BUY':'SELL',p,q.toFixed(3),Math.round(usd));beep(buy?660:300)}
 }
 function setBook(ex,side,rows,ct,clear){
   const m=S.bk[ex][side];
@@ -98,27 +112,35 @@ function setBook(ex,side,rows,ct,clear){
 
 function start(){
   socks.forEach(s=>s.close()); socks=[];
-  ['bn','by','ok'].forEach(e=>$('s_'+e).classList.remove('on'));
+  ['bn','by','ok','bx'].forEach(e=>$('s_'+e).classList.remove('on'));
   const k=$('sym').value, c=SYM[k];
   S={k,c,tick:+$('tick').value||c.tick,tf:+$('tf').value,can:{},last:{},px:0,
-     bk:{bn:{b:new Map,a:new Map},by:{b:new Map,a:new Map},ok:{b:new Map,a:new Map}},
-     cols:[],w:{},logs:[],opt:[],tot:{bC:0,sC:0,bP:0,sP:0}};
-  if($('x_bn').checked) socks.push(conn(`wss://fstream.binance.com/stream?streams=${c.bn}@aggTrade/${c.bn}@depth20@100ms`,null,m=>{
-    const d=m.data; if(d.e=='aggTrade') trade(d.T,+d.p,+d.q,!d.m);
+     bk:{bx:{b:new Map,a:new Map},bn:{b:new Map,a:new Map},by:{b:new Map,a:new Map},ok:{b:new Map,a:new Map}},
+     cols:[],w:{},logs:[],opt:[],blocks:[],tot:{bC:0,sC:0,bP:0,sP:0}};
+  if($('x_bn').checked&&c.bn) socks.push(conn(`wss://fstream.binance.com/stream?streams=${c.bn}@aggTrade/${c.bn}@depth20@100ms`,null,m=>{
+    const d=m.data; if(d.e=='aggTrade') trade(d.T,+d.p,+d.q,!d.m,'bn');
     else if(d.b){setBook('bn','b',d.b,1,true);setBook('bn','a',d.a,1,true)}
   },null,'bn'));
-  if($('x_by').checked) socks.push(conn('wss://stream.bybit.com/v5/public/linear',ws=>
+  if($('x_by').checked&&c.by) socks.push(conn('wss://stream.bybit.com/v5/public/linear',ws=>
     ws.send(JSON.stringify({op:'subscribe',args:['publicTrade.'+c.by,'orderbook.50.'+c.by]})),m=>{
     if(!m.topic)return;
-    if(m.topic.startsWith('publicTrade')) m.data.forEach(t=>trade(+t.T,+t.p,+t.v,t.S=='Buy'));
+    if(m.topic.startsWith('publicTrade')) m.data.forEach(t=>trade(+t.T,+t.p,+t.v,t.S=='Buy','by'));
     else{const sn=m.type=='snapshot';setBook('by','b',m.data.b||[],1,sn);setBook('by','a',m.data.a||[],1,sn)}
   },{m:'{"op":"ping"}',ms:20000},'by'));
-  if($('x_ok').checked) socks.push(conn('wss://ws.okx.com:8443/ws/v5/public',ws=>
+  if($('x_ok').checked&&c.ok) socks.push(conn('wss://ws.okx.com:8443/ws/v5/public',ws=>
     ws.send(JSON.stringify({op:'subscribe',args:[{channel:'trades',instId:c.ok},{channel:'books5',instId:c.ok}]})),m=>{
     if(!m.arg||!m.data)return;
-    if(m.arg.channel=='trades') m.data.forEach(t=>trade(+t.ts,+t.px,+t.sz*c.ct,t.side=='buy'));
+    if(m.arg.channel=='trades') m.data.forEach(t=>trade(+t.ts,+t.px,+t.sz*c.ct,t.side=='buy','ok'));
     else{const d=m.data[0];setBook('ok','b',d.bids,c.ct,true);setBook('ok','a',d.asks,c.ct,true)}
   },{m:'ping',ms:25000},'ok'));
+  if($('x_bx').checked&&c.bx) socks.push(conn('wss://open-api-swap.bingx.com/swap-market',ws=>{
+    ws.send(JSON.stringify({id:'t1',reqType:'sub',dataType:c.bx+'@trade'}));
+    ws.send(JSON.stringify({id:'d1',reqType:'sub',dataType:c.bx+'@depth20'}));
+  },m=>{
+    if(!m.dataType||!m.data)return;
+    if(m.dataType.endsWith('@trade')) m.data.forEach(t=>trade(+t.T,+t.p,+t.q,!t.m,'bx'));
+    else{setBook('bx','b',m.data.bids||[],1,true);setBook('bx','a',m.data.asks||[],1,true)}
+  },null,'bx',true));
   // options
   const on=$('onote');
   if(c.opt){
@@ -135,7 +157,7 @@ function start(){
         if(S.opt.length>60)S.opt.pop();
       }
     },null,null));
-  } else on.textContent='لا توجد خيارات على PAXG. اختر BTC أو ETH، أو اربط مصدر خيارات الذهب (GLD/GC) لاحقاً بمفتاح API.';
+  } else on.textContent='لا يوجد مصدر مجاني لخيارات الذهب. البديل المجاني: لوحة الصفقات الكبيرة أدناه تكشف الدخول الكبير على الذهب مباشرة. خيارات GLD/GC الحقيقية تحتاج مصدراً مدفوعاً.';
 }
 
 function merged(){
@@ -154,7 +176,7 @@ function walls(m,ts){
     const avg=v.reduce((a,b)=>a+b)/v.length;
     for(const [l,q] of m[s]){
       const key=s+l, th=avg*WF*(S.w[key]?0.6:1);
-      if(q>=th){seen.add(key);const w=S.w[key]||(S.w[key]={t:ts,s,l,mx:0});w.q=q;w.mx=Math.max(w.mx,q)}
+      if(q>=th){seen.add(key);if(!S.w[key]&&S.cols.length>40)beep(s=='b'?520:360);const w=S.w[key]||(S.w[key]={t:ts,s,l,mx:0});w.q=q;w.mx=Math.max(w.mx,q)}
     }
   }
   for(const key in S.w) if(!seen.has(key)){
@@ -162,7 +184,7 @@ function walls(m,ts){
     if(life<2)continue;
     const near=[-1,0,1].some(d=>S.last[w.l+d]>ts-1500);
     S.logs.unshift({ts,sp:!near,txt:`${w.s=='b'?'جدار شراء':'جدار بيع'} ${(w.l*S.tick).toFixed(dec())} حجم ${f(w.mx)} عاش ${life.toFixed(0)}ث → ${near?'نُفّذ':'اختفى دون تنفيذ (سحب محتمل)'}`});
-    if(S.logs.length>40)S.logs.pop();
+    if(S.logs.length>40)S.logs.pop();if(!near)beep(880,2);ev(near?'WALL_FILLED':'SPOOF?',S.k,w.s,(w.l*S.tick).toFixed(dec()),w.mx.toFixed(2),life.toFixed(0));
   }
 }
 const dec=()=>S.tick<1?(String(S.tick).split('.')[1]||'').length:0;
@@ -229,11 +251,18 @@ function tick(){
   const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,8);
   $('wl').innerHTML=ws.map(w=>`<div class="${w.s=='b'?'g':'r'}">${w.s=='b'?'شراء':'بيع'} ${(w.l*S.tick).toFixed(dec())} — ${f(w.q)} (${((ts-w.t)/1000).toFixed(0)}ث)</div>`).join('')||'<div>لا جدران حالياً</div>';
   $('lg').innerHTML=S.logs.map(l=>`<div class="${l.sp?'sp':''}">${new Date(l.ts).toISOString().substr(11,8)} ${l.txt}</div>`).join('')||'<div>لا أحداث بعد</div>';
-  options();
+  options();blocks();
 }
 
-$('sym').onchange=()=>{$('tick').value=SYM[$('sym').value].tick;start()};
-['tick','tf','x_bn','x_by','x_ok'].forEach(i=>$(i).onchange=start);
+function blocks(){
+  const b=S.blocks;let bu=0,se=0;b.forEach(x=>x.buy?bu+=x.usd:se+=x.usd);
+  $('bsum').innerHTML=`<div class="d">شراء كبير $${f(bu/1000)}K &nbsp; بيع كبير $${f(se/1000)}K</div><div class="bar"><i style="width:${bu/((bu+se)||1)*100}%"></i></div>`;
+  $('bt').innerHTML='<tr><th>الوقت</th><th>المنصة</th><th>الاتجاه</th><th>الكمية</th><th>السعر</th><th>القيمة $</th></tr>'+b.map(x=>`<tr><td>${new Date(x.ts).toISOString().substr(11,8)}</td><td>${x.ex}</td><td class="${x.buy?'g':'r'}">${x.buy?'شراء':'بيع'}</td><td>${f(x.q)}</td><td>${x.p}</td><td>${Math.round(x.usd).toLocaleString()}</td></tr>`).join('');
+}
+$('sym').onchange=()=>{const c=SYM[$('sym').value];$('tick').value=c.tick;['bn','by','ok','bx'].forEach(e=>$('x_'+e).checked=!!c[e]);start()};
+$('dt').onclick=()=>dl('trades.csv',[['ts','exchange','symbol','price','qty','side'],...REC.t]);
+$('de').onclick=()=>dl('events.csv',[['ts','type','symbol','a','b','c','d'],...REC.e]);
+['tick','tf','x_bn','x_by','x_ok','x_bx'].forEach(i=>$(i).onchange=start);
 $('prem').onchange=()=>{S.opt=[];S.tot={bC:0,sC:0,bP:0,sP:0}};
 $('tick').value=SYM.PAXG.tick;
 start();
