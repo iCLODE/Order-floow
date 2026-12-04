@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,6 +13,7 @@ header label{display:flex;gap:5px;align-items:center;color:var(--mu)}
 select,input[type=number]{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px;width:auto}
 input[type=number]{width:84px}
 button{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 8px}
+.chip{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:2px 8px;cursor:pointer;direction:ltr}
 .px{margin-inline-start:auto;font:600 18px ui-monospace,Consolas,monospace;color:var(--au);direction:ltr}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ln)}
 .dot.on{background:var(--g)}
@@ -41,30 +42,33 @@ th{color:var(--mu);font-weight:500}
 </head>
 <body>
 <header>
-  <label>الرمز <select id="sym"><option>PAXG</option><option value="XAU">XAU ذهب حقيقي (BingX)</option><option>BTC</option><option>ETH</option></select></label>
+  <label>Symbol <select id="sym"><option>PAXG</option><option value="XAU">XAU Spot Gold (BingX)</option><option>BTC</option><option>ETH</option></select></label>
   <label>Tick <input id="tick" type="number" step="any" min="0.0001"></label>
-  <label>الفريم <select id="tf"><option value="60">1m</option><option value="180">3m</option><option value="300">5m</option></select></label>
+  <label>Timeframe <select id="tf"><option value="60">1m</option><option value="180">3m</option><option value="300">5m</option></select></label>
   <label><input type="checkbox" id="x_bn" checked>Binance <i class="dot" id="s_bn"></i></label>
   <label><input type="checkbox" id="x_by" checked>Bybit <i class="dot" id="s_by"></i></label>
   <label><input type="checkbox" id="x_ok" checked>OKX <i class="dot" id="s_ok"></i></label>
   <label><input type="checkbox" id="x_bx" checked>BingX <i class="dot" id="s_bx"></i></label>
-  <label>صفقة كبيرة $ <input id="blk" type="number" value="100000" step="10000"></label>
-  <label><input type="checkbox" id="snd">تنبيه صوتي</label>
-  <button id="dt">حفظ الصفقات CSV</button><button id="de">حفظ الأحداث CSV</button>
-  <label>أقل قسط خيارات $ <input id="prem" type="number" value="20000" step="5000"></label>
+  <label>Large trade $ <input id="blk" type="number" value="100000" step="10000"></label>
+  <label><input type="checkbox" id="snd">Sound alerts</label>
+  <label>Price alert <input id="al" type="number" step="any" placeholder="Price"></label><button id="aladd">Add</button>
+  <label>ntfy <input id="nt" placeholder="ntfy topic" style="width:110px;background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px"></label>
+  <span id="alst"></span>
+  <button id="dt">Save trades CSV</button><button id="de">Save events CSV</button>
+  <label>Min option premium $ <input id="prem" type="number" value="20000" step="5000"></label>
   <span class="px" id="px">—</span>
 </header>
 <main>
-  <section><h2>Footprint (المنصات المحددة مجمّعة)</h2><div class="d" id="fp"></div>
-    <div class="note">* خلفية فاتحة = اختلال 3:1 قطرياً.</div></section>
-  <section><h2>خريطة حرارة السيولة</h2><canvas id="hm" width="900" height="340"></canvas>
-    <div class="note">أخضر = أوردرات شراء معلّقة، أحمر = أوردرات بيع معلّقة. الأكثف لوناً = الأكبر حجماً.</div></section>
-  <section><h2>الجدران الحالية</h2><div class="d log" id="wl"></div>
-    <h2 style="margin-top:12px">سجل السحب والتنفيذ</h2><div class="d log" id="lg"></div></section>
+  <section><h2>Footprint (selected exchanges combined)</h2><div class="d" id="fp"></div>
+    <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
+  <section><h2>Liquidity heatmap</h2><canvas id="hm" width="900" height="340"></canvas>
+    <div class="note">Green = resting bids, red = resting asks. Brighter = larger size.</div></section>
+  <section><h2>Current walls</h2><div class="d log" id="wl"></div>
+    <h2 style="margin-top:12px">Pull / fill log</h2><div class="d log" id="lg"></div></section>
   <section class="wide"><h2>Options Flow (Deribit)</h2><div id="osum"></div>
     <div class="d" style="overflow:auto;max-height:320px"><table id="ot"></table></div>
     <div class="note" id="onote"></div></section>
-<section class="wide"><h2>الصفقات الكبيرة (بديل Options Flow للذهب)</h2><div id="bsum"></div><div class="d" style="overflow:auto;max-height:260px"><table id="bt"></table></div><div class="note">أي صفقة قيمتها فوق الحد المحدد في الأعلى. تُحفظ مع أحداث الجدران في المتصفح ويمكن تنزيلها CSV.</div></section>
+<section class="wide"><h2>Large trades (Options Flow substitute for gold)</h2><div id="bsum"></div><div class="d" style="overflow:auto;max-height:260px"><table id="bt"></table></div><div class="note">Any trade above the threshold set at the top. Saved in the browser with wall events; downloadable as CSV.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -78,7 +82,7 @@ SYM.BTC.bx='BTC-USDT';SYM.ETH.bx='ETH-USDT';SYM.PAXG.bx='PAXG-USDT';SYM.XAU={bx:
 let socks=[], S=null, AC=null;
 const REC={t:[],e:(()=>{try{return JSON.parse(localStorage.getItem('of_ev')||'[]')}catch(_){return[]}})()};
 function ev(...a){REC.e.push([Date.now(),...a]);if(REC.e.length>1000)REC.e.shift();try{localStorage.setItem('of_ev',JSON.stringify(REC.e))}catch(_){}}
-function beep(fr,n=1){if(!$('snd').checked)return;try{AC=AC||new AudioContext();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=fr;g.gain.value=0.15;o.connect(g);g.connect(AC.destination);const t=AC.currentTime+i*0.2;o.start(t);o.stop(t+0.12)}}catch(_){}}
+function beep(fr,n=1,force){if(!force&&!$('snd').checked)return;try{AC=AC||new AudioContext();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=fr;g.gain.value=0.15;o.connect(g);g.connect(AC.destination);const t=AC.currentTime+i*0.2;o.start(t);o.stop(t+0.12)}}catch(_){}}
 function dl(name,rows){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click()}
 const f=v=>v>=100?v.toFixed(0):v.toFixed(2);
 
@@ -144,7 +148,7 @@ function start(){
   // options
   const on=$('onote');
   if(c.opt){
-    on.textContent='يعرض الصفقات التي قسطها أكبر من الحد المحدد فقط. صعودي = شراء Calls وبيع Puts.';
+    on.textContent='Shows only trades with premium above the set minimum. Bullish = buying Calls and selling Puts.';
     socks.push(conn('wss://www.deribit.com/ws/api/v2',ws=>ws.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'public/subscribe',params:{channels:[`trades.option.${c.opt}.100ms`]}})),m=>{
       if(!m.params||!Array.isArray(m.params.data))return;
       const min=+$('prem').value||0;
@@ -157,7 +161,7 @@ function start(){
         if(S.opt.length>60)S.opt.pop();
       }
     },null,null));
-  } else on.textContent='لا يوجد مصدر مجاني لخيارات الذهب. البديل المجاني: لوحة الصفقات الكبيرة أدناه تكشف الدخول الكبير على الذهب مباشرة. خيارات GLD/GC الحقيقية تحتاج مصدراً مدفوعاً.';
+  } else on.textContent='No free source exists for gold options. Free alternative: the Large trades panel below shows big gold prints directly. Real GLD/GC options need a paid data feed.';
 }
 
 function merged(){
@@ -183,7 +187,7 @@ function walls(m,ts){
     const w=S.w[key], life=(ts-w.t)/1000; delete S.w[key];
     if(life<2)continue;
     const near=[-1,0,1].some(d=>S.last[w.l+d]>ts-1500);
-    S.logs.unshift({ts,sp:!near,txt:`${w.s=='b'?'جدار شراء':'جدار بيع'} ${(w.l*S.tick).toFixed(dec())} حجم ${f(w.mx)} عاش ${life.toFixed(0)}ث → ${near?'نُفّذ':'اختفى دون تنفيذ (سحب محتمل)'}`});
+    S.logs.unshift({ts,sp:!near,txt:`${w.s=='b'?'Bid wall':'Ask wall'} ${(w.l*S.tick).toFixed(dec())} size ${f(w.mx)} lived ${life.toFixed(0)}s → ${near?'filled':'vanished without fills (possible spoof)'}`});
     if(S.logs.length>40)S.logs.pop();if(!near)beep(880,2);ev(near?'WALL_FILLED':'SPOOF?',S.k,w.s,(w.l*S.tick).toFixed(dec()),w.mx.toFixed(2),life.toFixed(0));
   }
 }
@@ -224,16 +228,16 @@ function footprint(){
       h+=`<div class="row${l==poc?' poc':''}"><span>${(l*S.tick).toFixed(dec())}</span><span class="r ${bm?'im':''}">${f(b)}</span><span class="g ${am?'im':''}">${f(a)}</span></div>`;
     }
   }
-  $('fp').innerHTML=h||'بانتظار الصفقات...';
+  $('fp').innerHTML=h||'Waiting for trades...';
   for(const k of Object.keys(S.can)) if(+k<Date.now()/1000-S.tf*20) delete S.can[k];
 }
 
 function options(){
   if(!S.k||!SYM[S.k].opt){$('osum').innerHTML='';$('ot').innerHTML='';return}
   const t=S.tot, bull=t.bC+t.sP, bear=t.bP+t.sC, tt=bull+bear||1;
-  $('osum').innerHTML=`<div class="d">صعودي $${f(bull/1000)}K &nbsp; هبوطي $${f(bear/1000)}K &nbsp; (Calls مشتراة $${f(t.bC/1000)}K / Puts مشتراة $${f(t.bP/1000)}K)</div><div class="bar"><i style="width:${bull/tt*100}%"></i></div>`;
-  $('ot').innerHTML='<tr><th>الوقت</th><th>العقد</th><th>الاتجاه</th><th>الكمية</th><th>القسط $</th><th>IV</th></tr>'+
-    S.opt.map(o=>`<tr><td>${new Date(o.ts).toISOString().substr(11,8)}</td><td>${o.exp} ${o.strike} ${o.cp=='C'?'Call':'Put'}</td><td class="${(o.buy==(o.cp=='C'))?'g':'r'}">${o.buy?'شراء':'بيع'}</td><td>${o.amt}</td><td>${Math.round(o.prem).toLocaleString()}</td><td>${o.iv??''}</td></tr>`).join('');
+  $('osum').innerHTML=`<div class="d">Bullish $${f(bull/1000)}K &nbsp; Bearish $${f(bear/1000)}K &nbsp; (Calls bought $${f(t.bC/1000)}K / Puts bought $${f(t.bP/1000)}K)</div><div class="bar"><i style="width:${bull/tt*100}%"></i></div>`;
+  $('ot').innerHTML='<tr><th>Time</th><th>Contract</th><th>Side</th><th>Size</th><th>Premium $</th><th>IV</th></tr>'+
+    S.opt.map(o=>`<tr><td>${new Date(o.ts).toISOString().substr(11,8)}</td><td>${o.exp} ${o.strike} ${o.cp=='C'?'Call':'Put'}</td><td class="${(o.buy==(o.cp=='C'))?'g':'r'}">${o.buy?'Buy':'Sell'}</td><td>${o.amt}</td><td>${Math.round(o.prem).toLocaleString()}</td><td>${o.iv??''}</td></tr>`).join('');
 }
 
 function tick(){
@@ -249,15 +253,42 @@ function tick(){
   if(S.px)$('px').textContent=S.px.toFixed(dec()+(S.tick>=1?2:0));
   footprint();
   const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,8);
-  $('wl').innerHTML=ws.map(w=>`<div class="${w.s=='b'?'g':'r'}">${w.s=='b'?'شراء':'بيع'} ${(w.l*S.tick).toFixed(dec())} — ${f(w.q)} (${((ts-w.t)/1000).toFixed(0)}ث)</div>`).join('')||'<div>لا جدران حالياً</div>';
-  $('lg').innerHTML=S.logs.map(l=>`<div class="${l.sp?'sp':''}">${new Date(l.ts).toISOString().substr(11,8)} ${l.txt}</div>`).join('')||'<div>لا أحداث بعد</div>';
-  options();blocks();
+  $('wl').innerHTML=ws.map(w=>`<div class="${w.s=='b'?'g':'r'}">${w.s=='b'?'Buy':'Sell'} ${(w.l*S.tick).toFixed(dec())} — ${f(w.q)} (${((ts-w.t)/1000).toFixed(0)}s)</div>`).join('')||'<div>No walls right now</div>';
+  $('lg').innerHTML=S.logs.map(l=>`<div class="${l.sp?'sp':''}">${new Date(l.ts).toISOString().substr(11,8)} ${l.txt}</div>`).join('')||'<div>No events yet</div>';
+  options();blocks();chkAl();
 }
 
+let AL=(()=>{try{return JSON.parse(localStorage.getItem('of_al')||'[]')}catch(_){return[]}})();
+function saveAl(){try{localStorage.setItem('of_al',JSON.stringify(AL))}catch(_){}}
+function showAl(){$('alst').innerHTML=AL.map((a,i)=>`<span class="chip" data-i="${i}">${a.k} ${a.dir=='u'?'≥':'≤'} ${a.p} ✕</span>`).join(' ')}
+function fire(a){
+  const m=`${a.k} reached ${a.p} (price now ${S.px})`;
+  beep(1000,3,true);
+  try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(_){}
+  try{new Notification('Price alert',{body:m})}catch(_){}
+  ev('PRICE_ALERT',a.k,a.dir,a.p,S.px);
+  const t=$('nt').value.trim();
+  if(t)fetch('https://ntfy.sh/'+encodeURIComponent(t),{method:'POST',body:m,headers:{Title:'Price Alert'}}).catch(()=>{});
+}
+function chkAl(){
+  if(!S||!S.px)return;let ch=false;
+  AL=AL.filter(a=>{if(a.k!=S.k)return true;if(a.dir=='u'?S.px>=a.p:S.px<=a.p){fire(a);ch=true;return false}return true});
+  if(ch){saveAl();showAl()}
+}
+$('aladd').onclick=()=>{
+  const p=+$('al').value;if(!p||!S.px)return;
+  AL.push({k:S.k,p,dir:p>S.px?'u':'d'});saveAl();showAl();$('al').value='';
+  try{AC=AC||new AudioContext();AC.resume()}catch(_){}
+  try{Notification.requestPermission()}catch(_){}
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}
+};
+$('alst').onclick=e=>{const i=e.target.dataset.i;if(i!=null){AL.splice(+i,1);saveAl();showAl()}};
+try{$('nt').value=localStorage.getItem('of_nt')||''}catch(_){}
+$('nt').onchange=()=>{try{localStorage.setItem('of_nt',$('nt').value.trim())}catch(_){}};
 function blocks(){
   const b=S.blocks;let bu=0,se=0;b.forEach(x=>x.buy?bu+=x.usd:se+=x.usd);
-  $('bsum').innerHTML=`<div class="d">شراء كبير $${f(bu/1000)}K &nbsp; بيع كبير $${f(se/1000)}K</div><div class="bar"><i style="width:${bu/((bu+se)||1)*100}%"></i></div>`;
-  $('bt').innerHTML='<tr><th>الوقت</th><th>المنصة</th><th>الاتجاه</th><th>الكمية</th><th>السعر</th><th>القيمة $</th></tr>'+b.map(x=>`<tr><td>${new Date(x.ts).toISOString().substr(11,8)}</td><td>${x.ex}</td><td class="${x.buy?'g':'r'}">${x.buy?'شراء':'بيع'}</td><td>${f(x.q)}</td><td>${x.p}</td><td>${Math.round(x.usd).toLocaleString()}</td></tr>`).join('');
+  $('bsum').innerHTML=`<div class="d">Large buys $${f(bu/1000)}K &nbsp; Large sells $${f(se/1000)}K</div><div class="bar"><i style="width:${bu/((bu+se)||1)*100}%"></i></div>`;
+  $('bt').innerHTML='<tr><th>Time</th><th>Exchange</th><th>Side</th><th>Size</th><th>Price</th><th>Value $</th></tr>'+b.map(x=>`<tr><td>${new Date(x.ts).toISOString().substr(11,8)}</td><td>${x.ex}</td><td class="${x.buy?'g':'r'}">${x.buy?'Buy':'Sell'}</td><td>${f(x.q)}</td><td>${x.p}</td><td>${Math.round(x.usd).toLocaleString()}</td></tr>`).join('');
 }
 $('sym').onchange=()=>{const c=SYM[$('sym').value];$('tick').value=c.tick;['bn','by','ok','bx'].forEach(e=>$('x_'+e).checked=!!c[e]);start()};
 $('dt').onclick=()=>dl('trades.csv',[['ts','exchange','symbol','price','qty','side'],...REC.t]);
@@ -266,7 +297,7 @@ $('de').onclick=()=>dl('events.csv',[['ts','type','symbol','a','b','c','d'],...R
 $('prem').onchange=()=>{S.opt=[];S.tot={bC:0,sC:0,bP:0,sP:0}};
 $('tick').value=SYM.PAXG.tick;
 start();
-setInterval(tick,250);
+showAl();setInterval(tick,250);
 </script>
 </body>
 </html>
