@@ -158,10 +158,10 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
   <div class="ctl d ord">
     <span>Symbol: <b id="pa-sy"></b></span>
     <label class="fld">Size <b id="pa-un"></b><input id="pa-q" type="number" step="any" min="0"></label>
-    <label class="fld">Leverage 1:<input id="pa-lv" type="number" step="1" min="1" list="pa-lvl"></label><datalist id="pa-lvl"><option>1<option>5<option>10<option>20<option>30<option>50<option>100<option>200<option>500<option>1000<option>2000</datalist>
-    <label class="fld">SL/TP in<select id="pa-um"><option value="P">Price</option><option value="A">Amount $</option></select></label>
-    <label class="fld">Stop loss<input id="pa-sl" type="number" step="any" placeholder="price"></label>
-    <label class="fld">Take profit<input id="pa-tp" type="number" step="any" placeholder="price"></label>
+    <label class="fld">Leverage 1:<input id="pa-lv" type="number" step="1" min="1" list="pa-lvl"><small id="pa-lvh" class="sp"></small></label><datalist id="pa-lvl"><option>1<option>5<option>10<option>20<option>30<option>50<option>100<option>200<option>500<option>1000<option>2000</datalist>
+    <label class="fld">SL/TP in<select id="pa-um"><option value="A" selected>Amount $ (profit / loss)</option><option value="P">Price</option><option value="D">Distance (price units)</option></select></label>
+    <label class="fld">Stop loss<input id="pa-sl" type="number" step="any" placeholder="max loss $"></label>
+    <label class="fld">Take profit<input id="pa-tp" type="number" step="any" placeholder="target profit $"></label>
     <button id="pa-buy" class="bu">Buy</button><button id="pa-sell" class="se">Sell</button>
     <span id="pa-ms"></span>
   </div>
@@ -173,6 +173,11 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
   <div class="note">Trades the symbol selected at the top at the live mid price. A buy fills at the ask (price + spread/2) and a sell at the bid (price − spread/2); long positions are marked at the bid and shorts at the ask. Margin = notional ÷ leverage. Margin level = equity ÷ used margin. Below the margin-call level you get a warning; at the stop-out level the worst position is closed automatically; if the whole balance is lost the account shows as liquidated. P/L only updates live for the symbol currently selected. Saved in this browser only. Gold: 0.01 lot is about 1 oz on most MT5 brokers (set "Units per 1 lot" to 100).</div>
   <div class="ctl d"><a class="ex" id="ex" target="_blank" rel="noopener noreferrer">Open a demo account on Exness</a><span class="note" style="margin:0">Exness creates demo accounts in its own client area (sign up, then Open New Account, then Demo). A website cannot create one for you.</span></div>
   <div id="pa-mct" class="mct" hidden></div>
+  <div id="pa-ed" class="ov" hidden><div class="ovb" style="border-color:var(--au)"><h3 id="pa-edt" class="sp"></h3>
+  <div class="sim d" style="text-align:left"><label class="fld wd">Enter as<select id="pa-eu"><option value="A">Amount $ (profit / loss)</option><option value="P">Price</option><option value="D">Distance (price units)</option></select></label>
+  <label class="fld">Stop loss<input id="pa-es" type="number" step="any" placeholder="empty = none"></label><label class="fld">Take profit<input id="pa-et" type="number" step="any" placeholder="empty = none"></label></div>
+  <div id="pa-edm" class="note"></div>
+  <div class="ctl d" style="justify-content:center"><button id="pa-eok" class="bu">Save</button><button id="pa-erm" class="se">Remove both</button><button id="pa-ecl">Cancel</button></div></div></div>
   <div id="pa-ov" class="ov" hidden><div class="ovb"><h3 id="pa-ovt"></h3><div id="pa-ovx" class="d"></div><div class="ctl d" style="justify-content:center"><button id="pa-ovr" class="se" hidden>Reset account</button><button id="pa-ovc">Close</button></div></div></div>
 </section>
 </main>
@@ -543,16 +548,16 @@ const EXNESS_URL='https://www.exness.com/'; // replace with your own partner lin
 const PNAME={XAU:'XAUUSD (spot gold)',NDX:'NASDAQ 100',BTC:'BTCUSDT',ETH:'ETHUSDT',PAXG:'PAXG'};
 const PQ={XAU:1,NDX:1,BTC:0.01,ETH:0.1,PAXG:1};
 const SP5=(a,b,c,d,e)=>({XAU:a,NDX:b,BTC:c,ETH:d,PAXG:e});
-const CFG0=o=>Object.assign({lev:20,maxLev:500,mode:'cross',ct:'none',cv:0,sw:0,unit:'units',mc:100,so:50,sp:SP5(0,0,0,0,0),cs:SP5(1,1,1,1,1)},o);
+const CFG0=o=>Object.assign({lev:10,maxLev:500,mode:'cross',ct:'none',cv:0,sw:0,unit:'units',mc:100,so:50,sp:SP5(0,0,0,0,0),cs:SP5(1,1,1,1,1)},o);
 const LOTS=SP5(100,1,1,1,1);
 const PRE={
   ideal:{n:'Ideal (no costs, loss = margin)',c:CFG0({mode:'iso',mc:50,so:0})},
-  exstd:{n:'Exness Standard (approx.)',c:CFG0({lev:200,maxLev:2000,mode:'cross',mc:60,so:0,unit:'lots',cs:LOTS,sp:SP5(0.25,1.5,15,1.5,0.5)})},
-  exraw:{n:'Exness Raw / Zero (approx.)',c:CFG0({lev:200,maxLev:2000,mode:'cross',ct:'lot',cv:3.5,mc:30,so:0,unit:'lots',cs:LOTS,sp:SP5(0.05,0.8,8,0.8,0.3)})},
-  icm:{n:'IC Markets Raw (approx.)',c:CFG0({lev:100,maxLev:500,mode:'cross',ct:'lot',cv:3.5,mc:100,so:50,unit:'lots',cs:LOTS,sp:SP5(0.07,0.8,10,1,0.3)})},
-  cap:{n:'Capital.com-style CFD (approx.)',c:CFG0({lev:20,maxLev:500,mode:'cross',mc:100,so:50,unit:'units',sp:SP5(0.5,1,40,3,0.8)})},
-  bnf:{n:'Binance Futures-style (approx.)',c:CFG0({lev:20,maxLev:125,mode:'iso',ct:'pct',cv:0.05,sw:0.03,mc:50,so:5,unit:'units',sp:SP5(0.1,0.5,0.1,0.01,0.05)})},
-  byb:{n:'Bybit-style (approx.)',c:CFG0({lev:20,maxLev:100,mode:'iso',ct:'pct',cv:0.055,sw:0.03,mc:50,so:5,unit:'units',sp:SP5(0.1,0.5,0.1,0.01,0.05)})}
+  exstd:{n:'Exness Standard (approx.)',c:CFG0({lev:10,maxLev:2000,mode:'cross',mc:60,so:0,unit:'lots',cs:LOTS,sp:SP5(0.25,1.5,15,1.5,0.5)})},
+  exraw:{n:'Exness Raw / Zero (approx.)',c:CFG0({lev:10,maxLev:2000,mode:'cross',ct:'lot',cv:3.5,mc:30,so:0,unit:'lots',cs:LOTS,sp:SP5(0.05,0.8,8,0.8,0.3)})},
+  icm:{n:'IC Markets Raw (approx.)',c:CFG0({lev:10,maxLev:500,mode:'cross',ct:'lot',cv:3.5,mc:100,so:50,unit:'lots',cs:LOTS,sp:SP5(0.07,0.8,10,1,0.3)})},
+  cap:{n:'Capital.com-style CFD (approx.)',c:CFG0({lev:10,maxLev:500,mode:'cross',mc:100,so:50,unit:'units',sp:SP5(0.5,1,40,3,0.8)})},
+  bnf:{n:'Binance Futures-style (approx.)',c:CFG0({lev:10,maxLev:125,mode:'iso',ct:'pct',cv:0.05,sw:0.03,mc:50,so:5,unit:'units',sp:SP5(0.1,0.5,0.1,0.01,0.05)})},
+  byb:{n:'Bybit-style (approx.)',c:CFG0({lev:10,maxLev:100,mode:'iso',ct:'pct',cv:0.055,sw:0.03,mc:50,so:5,unit:'units',sp:SP5(0.1,0.5,0.1,0.01,0.05)})}
 };
 const clone=o=>JSON.parse(JSON.stringify(o));
 const PS0=()=>({prof:'ideal',cfg:clone(PRE.ideal.c),saved:{},b0:10000});
@@ -591,6 +596,7 @@ function liqPx(p,a){ // estimated liquidation price (mark level)
   const C=CF();
   if(p.md=='cross'){if(!a.mc)return null;return p.e+p.s*((C.so/100)*a.mc-a.ce+upnl(p))/p.q}
   return p.e+p.s*(((C.so/100)-1)*p.m+(p.sw||0))/p.q}
+const slpx=(v,e,s,q,u,g)=>u=='P'?v:u=='A'?e+g*s*Math.abs(v)/q:e+g*s*Math.abs(v);
 function paOpen(s){
   if(PA.dead){paMsg('Account liquidated. Reset it to continue.',1);return}
   if(!S||!S.px||Date.now()-S.lm>15000){paMsg('No live price yet for '+(S?S.k:'this symbol')+'.',1);return}
@@ -600,7 +606,7 @@ function paOpen(s){
   if(lv>C.maxLev){paMsg('Max leverage for this broker profile is 1:'+C.maxLev+'.',1);return}
   const h=(C.sp[k]||0)/2,e=px+s*h,mk0=px-s*h;
   let sl=+$('pa-sl').value||0,tp=+$('pa-tp').value||0;
-  if($('pa-um').value=='A'){sl=sl?e-s*sl/q:0;tp=tp?e+s*tp/q:0}
+  const um=$('pa-um').value;sl=sl?slpx(sl,e,s,q,um,-1):0;tp=tp?slpx(tp,e,s,q,um,1):0;
   if(sl&&(s>0?sl>=mk0:sl<=mk0)){paMsg('Stop loss must be '+(s>0?'below':'above')+' the current price.',1);return}
   if(tp&&(s>0?tp<=mk0:tp>=mk0)){paMsg('Take profit must be '+(s>0?'above':'below')+' the current price.',1);return}
   LP[k]=px;
@@ -629,7 +635,7 @@ function paDraw(){
   document.body.classList.toggle('mcall',mcall);
   if(mcall&&!MCS){MCS=true;beep(700,2)}if(!mcall)MCS=false;
   $('pa-sy').textContent=(S&&PNAME[S.k])||'';
-  $('pa-t').innerHTML='<tr><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Price</th><th>SL</th><th>TP</th><th>Margin</th><th>Liq. ≈</th><th>Fees</th><th>P/L</th><th></th></tr>'+(PA.pos.map(p=>{const x=mark(p),u=pnet(p),lq=liqPx(p,a),fee=(p.cm||0)+(p.sw||0);return `<tr><td>${p.k}</td><td class="${p.s>0?'g':'r'}">${p.s>0?'Buy':'Sell'}</td><td>${+p.q.toFixed(6)}${p.cs>1&&C.unit=='lots'?' <span class="sp">('+(+(p.q/p.cs).toFixed(4))+' lot)</span>':''}</td><td>${pp(p.e)}</td><td>${x!=null?pp(x):'-'}${S&&S.k!=p.k?' <span class="sp">(not live)</span>':''}</td><td>${p.sl?pp(p.sl):'-'}</td><td>${p.tp?pp(p.tp):'-'}</td><td>${usd(p.m)} <span class="sp">1:${p.lv} ${p.md=='cross'?'X':'ISO'}</span></td><td class="r">${lq!=null&&lq>0?pp(lq):'-'}</td><td>${usd(fee)}</td><td class="${u>=0?'g':'r'}">${usd(u)}</td><td><button data-c="${p.id}">Close</button></td></tr>`}).join('')||'<tr><td colspan="12">No open positions</td></tr>');
+  $('pa-t').innerHTML='<tr><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Price</th><th>SL</th><th>TP</th><th>Margin</th><th>Liq. ≈</th><th>Fees</th><th>P/L</th><th></th></tr>'+(PA.pos.map(p=>{const x=mark(p),u=pnet(p),lq=liqPx(p,a),fee=(p.cm||0)+(p.sw||0);return `<tr><td>${p.k}</td><td class="${p.s>0?'g':'r'}">${p.s>0?'Buy':'Sell'}</td><td>${+p.q.toFixed(6)}${p.cs>1&&C.unit=='lots'?' <span class="sp">('+(+(p.q/p.cs).toFixed(4))+' lot)</span>':''}</td><td>${pp(p.e)}</td><td>${x!=null?pp(x):'-'}${S&&S.k!=p.k?' <span class="sp">(not live)</span>':''}</td><td>${p.sl?pp(p.sl)+' <span class="r">('+usd(p.s*(p.sl-p.e)*p.q)+')</span>':'-'}</td><td>${p.tp?pp(p.tp)+' <span class="g">(+'+usd(p.s*(p.tp-p.e)*p.q)+')</span>':'-'}</td><td>${usd(p.m)} <span class="sp">1:${p.lv} ${p.md=='cross'?'X':'ISO'}</span></td><td class="r">${lq!=null&&lq>0?pp(lq):'-'}</td><td>${usd(fee)}</td><td class="${u>=0?'g':'r'}">${usd(u)}</td><td style="white-space:nowrap"><button data-e="${p.id}" title="Set or change stop loss / take profit">SL/TP</button> <button data-c="${p.id}">Close</button></td></tr>`}).join('')||'<tr><td colspan="12">No open positions</td></tr>');
   $('pa-h').innerHTML='<tr><th>Time</th><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Fees</th><th>Net P/L</th><th>Reason</th></tr>'+(PA.hist.slice(0,10).map(h=>`<tr><td>${new Date(h.t).toISOString().substr(11,8)}</td><td>${h.k}</td><td class="${h.s>0?'g':'r'}">${h.s>0?'Buy':'Sell'}</td><td>${+h.q.toFixed(6)}</td><td>${pp(h.e)}</td><td>${pp(h.x)}</td><td>${usd(h.fee||0)}</td><td class="${h.pl>=0?'g':'r'}">${usd(h.pl)}</td><td>${h.why}</td></tr>`).join('')||'<tr><td colspan="9">No closed trades yet</td></tr>');
   paPv()}
 function paPv(){
@@ -678,8 +684,8 @@ function psList(){
 }
 function paSync(reset){
   const C=CF(),k=S&&S.k;if(!k)return;
-  if(reset){$('pa-q').value=+((PQ[k]||1)/sizeU()).toFixed(6);$('pa-lv').value=Math.min(C.lev,C.maxLev)}
-  $('pa-un').textContent=C.unit=='lots'?'(lots)':'(units)';psFill();paPv()}
+  if(reset){$('pa-q').value=+((PQ[k]||1)/sizeU()).toFixed(6);$('pa-lv').value=Math.min(10,C.maxLev)}
+  $('pa-un').textContent=C.unit=='lots'?'(lots)':'(units)';$('pa-lvh').textContent='Max 1:'+C.maxLev;psFill();paPv()}
 function psEdit(){
   const C=CF(),k=S&&S.k||'PAXG',n=(id,d)=>{const v=+$(id).value;return isFinite(v)?v:d};
   const oldU=C.unit,oldCs=C.cs[k]||1,q0=qUnits();
@@ -697,7 +703,7 @@ $('ps-pr').onchange=()=>{
   const src=v.startsWith('s:')?PS.saved[v.slice(2)]:PRE[v].c;if(!src)return;
   const oldQ=qUnits();
   PS.cfg=clone(src);PS.prof=v.startsWith('s:')?v.slice(2):v;psSave();
-  $('pa-q').value=+(oldQ/sizeU()).toFixed(6);$('pa-lv').value=Math.min(PS.cfg.lev,PS.cfg.maxLev);paSync(0);paDraw()};
+  $('pa-q').value=+(oldQ/sizeU()).toFixed(6);$('pa-lv').value=Math.min(10,PS.cfg.maxLev);paSync(0);paDraw()};
 $('ps-sv').onclick=()=>{
   const n=(prompt('Profile name','My broker')||'').trim();if(!n)return;
   PS.cfg.lev=Math.min(+$('pa-lv').value||PS.cfg.lev,PS.cfg.maxLev);
@@ -705,7 +711,25 @@ $('ps-sv').onclick=()=>{
 $('ps-dl').onclick=()=>{if(!(PS.prof in PS.saved))return;if(!confirm('Delete the profile "'+PS.prof+'"?'))return;delete PS.saved[PS.prof];PS.prof='custom';psSave();psList();psFill()};
 $('pa-buy').onclick=()=>paOpen(1);
 $('pa-sell').onclick=()=>paOpen(-1);
-$('pa-t').onclick=e=>{const id=e.target.dataset.c;if(!id)return;const p=PA.pos.find(x=>x.id==id);if(p&&LP[p.k]){paClose(p,LP[p.k],'manual');paDraw()}};
+let PAE=null;
+function edFill(){const p=PA.pos.find(x=>x.id==PAE);if(!p)return;const u=$('pa-eu').value;
+  const cv=x=>!x?'':u=='P'?+x.toFixed(6):u=='A'?+Math.abs(p.s*(x-p.e)*p.q).toFixed(2):+Math.abs(x-p.e).toFixed(6);
+  $('pa-es').value=cv(p.sl);$('pa-et').value=cv(p.tp);
+  $('pa-es').placeholder=u=='A'?'max loss $ (empty = none)':'empty = none';$('pa-et').placeholder=u=='A'?'target profit $ (empty = none)':'empty = none'}
+function edOpen(id){const p=PA.pos.find(x=>x.id==id);if(!p)return;PAE=id;
+  $('pa-edt').textContent=`${p.s>0?'Buy':'Sell'} ${+p.q.toFixed(4)} ${p.k} @ ${pp(p.e)}`;$('pa-edm').textContent='';$('pa-eu').value=$('pa-um').value;edFill();$('pa-ed').hidden=false}
+$('pa-eu').onchange=edFill;
+$('pa-ecl').onclick=()=>{$('pa-ed').hidden=true};
+$('pa-erm').onclick=()=>{const p=PA.pos.find(x=>x.id==PAE);if(p){p.sl=0;p.tp=0;paSave();paDraw()}$('pa-ed').hidden=true};
+$('pa-eok').onclick=()=>{const p=PA.pos.find(x=>x.id==PAE);if(!p){$('pa-ed').hidden=true;return}
+  const u=$('pa-eu').value,a=+$('pa-es').value||0,b=+$('pa-et').value||0,m=mark(p);
+  const sl=a?slpx(a,p.e,p.s,p.q,u,-1):0,tp=b?slpx(b,p.e,p.s,p.q,u,1):0;
+  if(sl&&m!=null&&(p.s>0?sl>=m:sl<=m)){$('pa-edm').innerHTML='<span class="r">Stop loss must be '+(p.s>0?'below':'above')+' the current price ('+pp(m)+'). Price at that level: '+pp(sl)+'</span>';return}
+  if(tp&&m!=null&&(p.s>0?tp<=m:tp>=m)){$('pa-edm').innerHTML='<span class="r">Take profit must be '+(p.s>0?'above':'below')+' the current price ('+pp(m)+'). Price at that level: '+pp(tp)+'</span>';return}
+  p.sl=sl;p.tp=tp;paSave();$('pa-ed').hidden=true;paMsg('SL/TP updated.');paDraw()};
+$('pa-um').onchange=()=>{const A=$('pa-um').value=='A';$('pa-sl').placeholder=A?'max loss $':'price';$('pa-tp').placeholder=A?'target profit $':'price'};
+$('pa-um').onchange();
+$('pa-t').onclick=e=>{if(e.target.dataset.e){edOpen(e.target.dataset.e);return}const id=e.target.dataset.c;if(!id)return;const p=PA.pos.find(x=>x.id==id);if(p&&LP[p.k]){paClose(p,LP[p.k],'manual');paDraw()}};
 $('pa-rs').onclick=()=>{if(!confirm('Reset the demo account? All positions and history will be deleted.'))return;PA=PA0();paSave();paMsg('');$('pa-ov').hidden=true;paDraw()};
 $('pa-fb').onclick=()=>{const v=+$('pa-fd').value;if(!(v>0))return;PA.bal+=v;if(PA.dead&&PA.bal>0.01)PA.dead=false;paSave();$('pa-fd').value='';paMsg('Deposited '+usd(v)+'.');paDraw()};
 $('pa-ovc').onclick=()=>{$('pa-ov').hidden=true};
