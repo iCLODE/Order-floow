@@ -89,6 +89,7 @@ a.ex{display:inline-block;background:var(--au);color:#0b1320;font-weight:600;bor
     <span>Symbol: <b id="pa-sy"></b></span>
     <label>Size (units) <input id="pa-q" type="number" step="any" min="0"></label>
     <label>Leverage <select id="pa-lv"><option>1</option><option>5</option><option>10</option><option selected>20</option><option>50</option><option>100</option><option>200</option></select></label>
+    <label>SL/TP in <select id="pa-um"><option value="P">Price</option><option value="A">Amount $</option></select></label>
     <label>Stop loss <input id="pa-sl" type="number" step="any" placeholder="price"></label>
     <label>Take profit <input id="pa-tp" type="number" step="any" placeholder="price"></label>
     <button id="pa-buy" class="bu">Buy</button><button id="pa-sell" class="se">Sell</button>
@@ -113,6 +114,7 @@ a.ex{display:inline-block;background:var(--au);color:#0b1320;font-weight:600;bor
   <div class="ctl d">
     <label>Market (epic) <input id="cp-sy" style="width:100px"></label><button id="cp-fs">Find</button><span id="cp-fr"></span>
     <label>Size <input id="cp-v" type="number" step="any" min="0" value="0.1"></label>
+    <label>SL/TP in <select id="cp-um"><option value="L">Price</option><option value="D">Distance</option><option value="A">Amount $</option></select></label>
     <label>Stop loss <input id="cp-sl" type="number" step="any" placeholder="price"></label>
     <label>Take profit <input id="cp-tp" type="number" step="any" placeholder="price"></label>
     <button id="cp-b" class="bu">Buy</button><button id="cp-s" class="se">Sell</button><button id="cp-ca">Close all</button>
@@ -496,7 +498,8 @@ function paOpen(s){
   if(!S||!S.px||Date.now()-S.lm>15000){paMsg('No live price yet for '+(S?S.k:'this symbol')+'.',1);return}
   const q=+$('pa-q').value,lv=+$('pa-lv').value,px=S.px;
   if(!(q>0)){paMsg('Enter a size above 0.',1);return}
-  const sl=+$('pa-sl').value||0,tp=+$('pa-tp').value||0;
+  let sl=+$('pa-sl').value||0,tp=+$('pa-tp').value||0;
+  if($('pa-um').value=='A'){sl=sl?px-s*sl/q:0;tp=tp?px+s*tp/q:0}
   if(sl&&(s>0?sl>=px:sl<=px)){paMsg('Stop loss must be '+(s>0?'below':'above')+' the entry price.',1);return}
   if(tp&&(s>0?tp<=px:tp>=px)){paMsg('Take profit must be '+(s>0?'above':'below')+' the entry price.',1);return}
   LP[S.k]=px;
@@ -588,7 +591,8 @@ async function cpOrder(side){
   const epic=$('cp-sy').value.trim(),size=+$('cp-v').value,sl=+$('cp-sl').value,tp=+$('cp-tp').value;
   if(!epic||!(size>0)){cpMsg('Enter a market and a size above 0.',1);return}
   const t={epic,direction:side>0?'BUY':'SELL',size};
-  if(sl)t.stopLevel=sl;if(tp)t.profitLevel=tp;
+  const K={L:['stopLevel','profitLevel'],D:['stopDistance','profitDistance'],A:['stopAmount','profitAmount']}[$('cp-um').value];
+  if(sl)t[K[0]]=sl;if(tp)t[K[1]]=tp;
   cpBusy=true;cpMsg('Sending order...');
   try{const j=await cpReq('POST','/api/v1/positions',t);await cpConfirm(j.dealReference);cpMsg((side>0?'Bought ':'Sold ')+size+' '+epic+'.');await cpRefresh()}catch(e){cpMsg(cpErr(e),1)}
   cpBusy=false}
