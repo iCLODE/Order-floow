@@ -284,7 +284,7 @@ function footprint(){
 function options(){
   if(!S.k||!SYM[S.k].opt){$('osum').innerHTML='';$('ot').innerHTML='';return}
   const t=S.tot, bull=t.bC+t.sP, bear=t.bP+t.sC, tt=bull+bear||1;
-  $('osum').innerHTML=`<div class="d">Bullish $${f(bull/1000)}K &nbsp; Bearish $${f(bear/1000)}K &nbsp; (Calls bought $${f(t.bC/1000)}K / Puts bought $${f(t.bP/1000)}K)</div><div class="bar"><i style="width:${bull/tt*100}%"></i></div>`;
+  $('osum').innerHTML=`<div class="d"><b class="g">Bullish $${f(bull/1000)}K</b> &nbsp; <b class="r">Bearish $${f(bear/1000)}K</b> &nbsp; (Calls bought $${f(t.bC/1000)}K / Puts bought $${f(t.bP/1000)}K)</div><div class="bar"><i style="width:${bull/tt*100}%"></i></div>`;
   $('ot').innerHTML='<tr><th>Time</th><th>Contract</th><th>Side</th><th>Size</th><th>Premium $</th><th>IV</th></tr>'+
     S.opt.map(o=>`<tr><td>${new Date(o.ts).toISOString().substr(11,8)}</td><td>${o.exp} ${o.strike} ${o.cp=='C'?'Call':'Put'}</td><td class="${(o.buy==(o.cp=='C'))?'g':'r'}">${o.buy?'Buy':'Sell'}</td><td>${o.amt}</td><td>${Math.round(o.prem).toLocaleString()}</td><td>${o.iv??''}</td></tr>`).join('');
 }
@@ -353,7 +353,7 @@ async function fj(u){const P=['','https://corsproxy.io/?url=','https://api.allor
   for(let k=0;k<P.length;k++){const q=(PM+k)%P.length;try{const r=await fetch(P[q]?P[q]+encodeURIComponent(u):u);if(r.ok){const j=await r.json();PM=q;return j}}catch(_){}}
   throw new Error('request blocked (CORS) and proxies failed')}
 async function kl(sym,iv,lim){
-  if(sym.startsWith('xyz:')){const ms={'1h':36e5,'4h':144e5,'1d':864e5}[iv],now=Date.now();
+  if(sym.startsWith('xyz:')){const ms={'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5}[iv],now=Date.now();
     const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:sym,interval:iv,startTime:now-lim*ms,endTime:now}})});
     const a=await r.json();if(!Array.isArray(a)||a.length<60)throw new Error('Hyperliquid returned no data for '+sym);
     return a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c})).sort((u,v)=>u.t-v.t)}
@@ -366,26 +366,27 @@ const TDS={XAUUSD:'XAU/USD',QQQ:'QQQ'};
 const dn=n=>n=='QQQ'?'QQQ (ETF)':n=='NASDAQ100'?'NASDAQ100 (XYZ100)':n;
 const tdOf=n=>SY['td:'+n]||TDS[n];
 let lastTD=0;
-function build(n,h,h4,d){const w=d.slice(-8,-1);TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}
-async function load(n){try{const s=symOf(n);const [h,h4,d]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260)]);build(n,h,h4,d)}catch(e){TD[n]={err:String(e.message||e)}}}
+function build(n,h,h4,d,m5,m15){const w=d.slice(-8,-1);TD[n]={p:h[h.length-1].c,M5:m5?tfa(m5):null,M15:m15?tfa(m15):null,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}
+async function load(n){try{const s=symOf(n);const [h,h4,d,m5,m15]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260),kl(s,'5m',300).catch(()=>null),kl(s,'15m',300).catch(()=>null)]);build(n,h,h4,d,m5,m15)}catch(e){TD[n]={err:String(e.message||e)}}}
 const tdParse=v=>v.map(x=>({t:Date.parse(x.datetime.length==10?x.datetime+'T00:00:00Z':x.datetime.replace(' ','T')+'Z'),o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t);
 const agg4=h=>{const g={};h.forEach(x=>{const k=Math.floor(x.t/144e5),c=g[k];if(!c)g[k]={t:k*144e5,o:x.o,h:x.h,l:x.l,c:x.c};else{c.h=Math.max(c.h,x.h);c.l=Math.min(c.l,x.l);c.c=x.c}});return Object.values(g).sort((a,b)=>a.t-b.t)};
 async function tdGet(sy,iv,n){const j=await(await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sy.join(','))}&interval=${iv}&outputsize=${n}&timezone=UTC&apikey=${encodeURIComponent(KEY())}`)).json();if(j.status=='error')throw new Error(j.message||'Twelve Data error');return sy.length==1?{[sy[0]]:j}:j}
-const tdSave=(n,h,d)=>{try{const c=JSON.parse(localStorage.getItem('of_tdc')||'{}');c[n]={t:Date.now(),h,d};localStorage.setItem('of_tdc',JSON.stringify(c))}catch(_){}};
-(function(){try{const c=JSON.parse(localStorage.getItem('of_tdc')||'{}');let newest=0;for(const n in c){if(Date.now()-c[n].t<9e5&&TDS[n]){build(n,c[n].h,agg4(c[n].h),c[n].d);newest=Math.max(newest,c[n].t)}}if(newest)lastTD=newest}catch(_){}})();
+const tdSave=(n,h,d,m5,m15)=>{try{const c=JSON.parse(localStorage.getItem('of_tdc')||'{}');c[n]={t:Date.now(),h,d,m5,m15};localStorage.setItem('of_tdc',JSON.stringify(c))}catch(_){}};
+(function(){try{const c=JSON.parse(localStorage.getItem('of_tdc')||'{}');let newest=0;for(const n in c){if(Date.now()-c[n].t<9e5&&TDS[n]){build(n,c[n].h,agg4(c[n].h),c[n].d,c[n].m5,c[n].m15);newest=Math.max(newest,c[n].t)}}if(newest)lastTD=newest}catch(_){}})();
 async function loadTD(names){
-  try{const sy=names.map(tdOf);const [a,b]=await Promise.all([tdGet(sy,'1h',300),tdGet(sy,'1day',260)]);
-    names.forEach((n,i)=>{try{const x=a[sy[i]],y=b[sy[i]];if(!x||x.status=='error'||!x.values)throw new Error((x&&x.message)||'no data');if(!y||y.status=='error'||!y.values)throw new Error((y&&y.message)||'no data');const h=tdParse(x.values),dd=tdParse(y.values);build(n,h,agg4(h),dd);tdSave(n,h,dd)}catch(e){TD[n]={err:String(e.message||e)}}})
+  try{const sy=names.map(tdOf);const fi=names.map((n,i)=>n=='XAUUSD'?i:-1).filter(i=>i>=0),fs=fi.map(i=>sy[i]);
+    const [a,b,a5,a15]=await Promise.all([tdGet(sy,'1h',300),tdGet(sy,'1day',260),fs.length?tdGet(fs,'5min',300):null,fs.length?tdGet(fs,'15min',300):null]);
+    names.forEach((n,i)=>{try{const x=a[sy[i]],y=b[sy[i]];if(!x||x.status=='error'||!x.values)throw new Error((x&&x.message)||'no data');if(!y||y.status=='error'||!y.values)throw new Error((y&&y.message)||'no data');const h=tdParse(x.values),dd=tdParse(y.values);let m5=null,m15=null;try{if(a5&&a5[sy[i]]&&a5[sy[i]].values)m5=tdParse(a5[sy[i]].values);if(a15&&a15[sy[i]]&&a15[sy[i]].values)m15=tdParse(a15[sy[i]].values)}catch(_){}build(n,h,agg4(h),dd,m5,m15);tdSave(n,h,dd,m5,m15)}catch(e){TD[n]={err:String(e.message||e)}}})
   }catch(e){const m=String(e.message||e);if(/minute/i.test(m))lastTD=Date.now()-(6e5-65e3);names.forEach(n=>{if(!(TD[n]&&TD[n].d))TD[n]={err:m}})}}
 const arr=v=>v>0?'<b class="g">▲ Up</b>':v<0?'<b class="r">▼ Down</b>':'<span>■ Range</span>';
 const f2=v=>v>=1000?v.toFixed(1):v.toFixed(2);
 function drawT(){
-  let h='<tr><th>Asset</th><th>Price</th><th>1H</th><th>4H</th><th>1D</th><th>RSI 1D</th><th>Bias</th><th>Typical daily move (±1 ATR)</th><th>Prev day H / L</th><th>7-day H / L</th><th>vs EMA200 (1D)</th></tr>';
+  let h='<tr><th>Asset</th><th>Price</th><th>5M</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>RSI 1D</th><th>Bias</th><th>Typical daily move (±1 ATR)</th><th>Prev day H / L</th><th>7-day H / L</th><th>vs EMA200 (1D)</th></tr>';
   for(const [n] of INS){const t=TD[n];
-    if(!t){h+=`<tr><td>${dn(n)}</td><td colspan=10>loading...</td></tr>`;continue}
-    if(t.err){h+=`<tr><td>${dn(n)}</td><td colspan=10 class="r">failed: ${t.err} (wrong symbol, or the request was blocked)</td></tr>`;continue}
+    if(!t){h+=`<tr><td>${dn(n)}</td><td colspan=12>loading...</td></tr>`;continue}
+    if(t.err){h+=`<tr><td>${dn(n)}</td><td colspan=12 class="r">failed: ${t.err} (wrong symbol, or the request was blocked)</td></tr>`;continue}
     const sc=t.H.st+t.H4.st+2*t.D.st,b=sc>=3?'<b class="g">Bullish</b>':sc<=-3?'<b class="r">Bearish</b>':'Mixed';
-    h+=`<tr><td><b>${dn(n)}</b></td><td>${f2(t.p)}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}${t.D.rsi>70?' (hot)':t.D.rsi<30?' (cold)':''}</td><td>${b}</td><td>${f2(t.p-t.a)} to ${f2(t.p+t.a)} (±${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td><td>${t.e200?(t.p>t.e200?'<span class="g">above</span>':'<span class="r">below</span>')+' '+f2(t.e200):'n/a'}</td></tr>`}
+    h+=`<tr><td><b>${dn(n)}</b></td><td>${f2(t.p)}</td><td>${t.M5?arr(t.M5.st):'-'}</td><td>${t.M15?arr(t.M15.st):'-'}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}${t.D.rsi>70?' (hot)':t.D.rsi<30?' (cold)':''}</td><td>${b}</td><td>${f2(t.p-t.a)} to ${f2(t.p+t.a)} (±${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td><td>${t.e200?(t.p>t.e200?'<span class="g">above</span>':'<span class="r">below</span>')+' '+f2(t.e200):'n/a'}</td></tr>`}
   $('tt').innerHTML=h;
 }
 function corr(){
