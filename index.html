@@ -56,9 +56,17 @@ th{color:var(--mu);font-weight:500}
   <span id="alst"></span>
   <button id="dt">Save trades CSV</button><button id="de">Save events CSV</button>
   <label>Min option premium $ <input id="prem" type="number" value="20000" step="5000"></label>
-  <span class="px" id="px">—</span>
+  <span class="d" id="age"></span>
+  <span class="d" id="ref" style="margin-inline-start:auto;color:var(--mu)"></span>
+  <span class="px" id="px" style="margin-inline-start:12px">—</span>
 </header>
 <main>
+<section class="wide"><h2>Trend dashboard (a map of direction, range and risk, not a price forecast)</h2>
+<div class="d" style="overflow:auto"><table id="tt"></table></div>
+<div id="cr" class="d" style="overflow:auto;margin-top:8px"></div>
+<div class="d" style="margin-top:10px">Position size: capital $<input id="pc" type="number" value="1000"> risk % <input id="pr" type="number" value="1" step="0.1"> stop (x daily ATR) <input id="pk" type="number" value="1" step="0.25"> <select id="pi"></select> <div id="po" style="margin-top:6px"></div></div>
+<div class="note" id="sy"></div>
+<div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: BingX perpetual contracts that track each market. Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
   <section><h2>Footprint (selected exchanges combined)</h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
   <section><h2>Liquidity heatmap</h2><canvas id="hm" width="900" height="340"></canvas>
@@ -87,28 +95,32 @@ function dl(name,rows){const a=document.createElement('a');a.href=URL.createObje
 const f=v=>v>=100?v.toFixed(0):v.toFixed(2);
 
 function conn(url,onopen,onmsg,ping,ex,gz){
-  let ws,dead=false,t;
+  let ws,dead=false,t,tm,last=0;
+  const dot=v=>{if(ex)$('s_'+ex).classList.toggle('on',v)};
   const go=()=>{
-    ws=new WebSocket(url);if(gz)ws.binaryType='arraybuffer';
-    ws.onopen=()=>{ex&&$('s_'+ex).classList.add('on');onopen&&onopen(ws);if(ping)t=setInterval(()=>ws.readyState==1&&ws.send(ping.m),ping.ms)};
-    ws.onmessage=async e=>{try{let d=e.data;if(gz&&typeof d!='string'){d=await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}if(d==='Ping'){ws.send('Pong');return}onmsg(JSON.parse(d))}catch(_){}};
-    ws.onclose=()=>{clearInterval(t);ex&&$('s_'+ex).classList.remove('on');if(!dead)setTimeout(go,3000)};
-    ws.onerror=()=>ws.close();
+    clearTimeout(tm);clearInterval(t);
+    const w=ws=new WebSocket(url);last=Date.now();if(gz)w.binaryType='arraybuffer';
+    w.onopen=()=>{if(w!==ws)return;dot(true);onopen&&onopen(w);if(ping)t=setInterval(()=>w.readyState==1&&w.send(ping.m),ping.ms)};
+    w.onmessage=async e=>{if(w!==ws)return;last=Date.now();try{let d=e.data;if(gz&&typeof d!='string'){d=await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}if(d==='Ping'){w.send('Pong');return}onmsg(JSON.parse(d))}catch(_){}};
+    w.onclose=()=>{if(w!==ws)return;clearInterval(t);dot(false);if(!dead)tm=setTimeout(go,2000)};
+    w.onerror=()=>{try{w.close()}catch(_){}};
   };
   go();
-  return {close(){dead=true;clearInterval(t);ws&&ws.close()}};
+  return{close(){dead=true;clearTimeout(tm);clearInterval(t);try{ws.close()}catch(_){}},
+    check(age=20000){if(dead)return;if(ws.readyState>1||Date.now()-last>age){try{ws.close()}catch(_){}go()}}};
 }
 
 function trade(ts,p,q,buy,ex){
   const st=Math.floor(ts/1000/S.tf)*S.tf, l=Math.round(p/S.tick);
   const c=S.can[st]||(S.can[st]={});
   (c[l]||(c[l]=[0,0]))[buy?1:0]+=q;
-  S.last[l]=ts; S.px=p;
+  S.last[l]=ts; S.px=p; S.lm=Date.now();
   REC.t.push([ts,ex,S.k,p,q,buy?'BUY':'SELL']);if(REC.t.length>400000)REC.t.splice(0,50000);
   const usd=p*q;
   if(usd>=(+$('blk').value||1e12)){S.blocks.unshift({ts,ex,p,q,usd,buy});if(S.blocks.length>50)S.blocks.pop();ev('BLOCK',S.k,ex,buy?'BUY':'SELL',p,q.toFixed(3),Math.round(usd));beep(buy?660:300)}
 }
 function setBook(ex,side,rows,ct,clear){
+  S.lm=Date.now();
   const m=S.bk[ex][side];
   if(clear)m.clear();
   for(const r of rows){const p=+r[0],q=+r[1]*ct;q>0?m.set(p,q):m.delete(p)}
@@ -120,7 +132,7 @@ function start(){
   const k=$('sym').value, c=SYM[k];
   S={k,c,tick:+$('tick').value||c.tick,tf:+$('tf').value,can:{},last:{},px:0,
      bk:{bx:{b:new Map,a:new Map},bn:{b:new Map,a:new Map},by:{b:new Map,a:new Map},ok:{b:new Map,a:new Map}},
-     cols:[],w:{},logs:[],opt:[],blocks:[],tot:{bC:0,sC:0,bP:0,sP:0}};
+     cols:[],lm:Date.now(),w:{},logs:[],opt:[],blocks:[],tot:{bC:0,sC:0,bP:0,sP:0}};
   if($('x_bn').checked&&c.bn) socks.push(conn(`wss://fstream.binance.com/stream?streams=${c.bn}@aggTrade/${c.bn}@depth20@100ms`,null,m=>{
     const d=m.data; if(d.e=='aggTrade') trade(d.T,+d.p,+d.q,!d.m,'bn');
     else if(d.b){setBook('bn','b',d.b,1,true);setBook('bn','a',d.a,1,true)}
@@ -145,6 +157,10 @@ function start(){
     if(m.dataType.endsWith('@trade')) m.data.forEach(t=>trade(+t.T,+t.p,+t.q,!t.m,'bx'));
     else{setBook('bx','b',m.data.bids||[],1,true);setBook('bx','a',m.data.asks||[],1,true)}
   },null,'bx',true));
+  if(S.k=='PAXG') socks.push(conn('wss://open-api-swap.bingx.com/swap-market',ws=>
+    ws.send(JSON.stringify({id:'r1',reqType:'sub',dataType:'NCCOGOLD2USD-USDT@trade'})),m=>{
+    if(m.dataType&&m.dataType.endsWith('@trade')&&m.data&&m.data.length)S.ref=+m.data[m.data.length-1].p;
+  },null,null,true));
   // options
   const on=$('onote');
   if(c.opt){
@@ -160,7 +176,7 @@ function start(){
         S.opt.unshift({ts:t.timestamp,exp,strike,cp,buy,amt:t.amount,prem,iv:t.iv});
         if(S.opt.length>60)S.opt.pop();
       }
-    },null,null));
+    },{m:'{"jsonrpc":"2.0","id":9,"method":"public/test"}',ms:20000}));
   } else on.textContent='No free source exists for gold options. Free alternative: the Large trades panel below shows big gold prints directly. Real GLD/GC options need a paid data feed.';
 }
 
@@ -240,7 +256,8 @@ function options(){
     S.opt.map(o=>`<tr><td>${new Date(o.ts).toISOString().substr(11,8)}</td><td>${o.exp} ${o.strike} ${o.cp=='C'?'Call':'Put'}</td><td class="${(o.buy==(o.cp=='C'))?'g':'r'}">${o.buy?'Buy':'Sell'}</td><td>${o.amt}</td><td>${Math.round(o.prem).toLocaleString()}</td><td>${o.iv??''}</td></tr>`).join('');
 }
 
-function tick(){
+function tick(){try{tick0()}catch(e){console.error(e)}}
+function tick0(){
   if(!S)return;
   const ts=Date.now(), m=merged();
   const bb=Math.max(...m.b.keys()), ba=Math.min(...m.a.keys());
@@ -248,9 +265,11 @@ function tick(){
     const mid=(bb+ba)/2;
     S.cols.push({mid,b:new Map(m.b),a:new Map(m.a)});
     if(S.cols.length>MAXC)S.cols.shift();
-    walls(m,ts); heat();
+    try{walls(m,ts)}catch(_){} try{heat()}catch(_){}
   }
   if(S.px)$('px').textContent=S.px.toFixed(dec()+(S.tick>=1?2:0));
+  $('ref').textContent=(S.k=='PAXG'&&S.ref&&S.px)?`Spot gold (BingX XAU) ${S.ref.toFixed(2)} | PAXG ${S.px>=S.ref?'+':''}${(S.px-S.ref).toFixed(2)} (${((S.px/S.ref-1)*100).toFixed(2)}%)`:'';
+  {const ag=(Date.now()-(S.lm||Date.now()))/1000;$('age').innerHTML=ag<6?'<span class="g">● live</span>':`<span class="sp">⚠ no data ${ag.toFixed(0)}s</span>`;if(ag>30&&Date.now()-(S.rc||0)>30000){S.rc=Date.now();chk(0)}}
   footprint();
   const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,8);
   $('wl').innerHTML=ws.map(w=>`<div class="${w.s=='b'?'g':'r'}">${w.s=='b'?'Buy':'Sell'} ${(w.l*S.tick).toFixed(dec())} — ${f(w.q)} (${((ts-w.t)/1000).toFixed(0)}s)</div>`).join('')||'<div>No walls right now</div>';
@@ -285,6 +304,54 @@ $('aladd').onclick=()=>{
 $('alst').onclick=e=>{const i=e.target.dataset.i;if(i!=null){AL.splice(+i,1);saveAl();showAl()}};
 try{$('nt').value=localStorage.getItem('of_nt')||''}catch(_){}
 $('nt').onchange=()=>{try{localStorage.setItem('of_nt',$('nt').value.trim())}catch(_){}};
+const INS=[['XAUUSD','NCCOGOLD2USD-USDT'],['XAUEUR','NCCOXAUEUR2USD-USDT'],['NASDAQ100','NCSINASDAQ1002USD-USDT'],['BTCUSD','BTC-USDT']];
+let SY=(()=>{try{return JSON.parse(localStorage.getItem('of_sy'))||{}}catch(_){return{}}})();
+const symOf=n=>SY[n]||INS.find(x=>x[0]==n)[1];
+const TD={};
+const ema=(a,n)=>{const k=2/(n+1);let e=a[0];for(let i=1;i<a.length;i++)e=a[i]*k+e*(1-k);return e};
+const rsi=(c,n=14)=>{let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];d>0?g+=d:l-=d}g/=n;l/=n;for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}return l==0?100:100-100/(1+g/l)};
+const atr=(k,n=14)=>{const tr=[];for(let i=1;i<k.length;i++)tr.push(Math.max(k[i].h-k[i].l,Math.abs(k[i].h-k[i-1].c),Math.abs(k[i].l-k[i-1].c)));let a=tr.slice(0,n).reduce((x,y)=>x+y,0)/n;for(let i=n;i<tr.length;i++)a=(a*(n-1)+tr[i])/n;return a};
+function tfa(k){const c=k.map(x=>x.c),p=c[c.length-1],e20=ema(c,20),e50=ema(c,50);return{p,st:p>e20&&e20>e50?1:p<e20&&e20<e50?-1:0,rsi:rsi(c)}}
+async function kl(sym,iv,lim){const r=await fetch(`https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${lim}`);const j=await r.json();if(!j.data||j.data.length<60)throw new Error(j.msg||'no data');return j.data.map(x=>({t:+x.time,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t)}
+async function load(n){try{const s=symOf(n);const [h,h4,d]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260)]);const w=d.slice(-8,-1);
+  TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}catch(e){TD[n]={err:String(e.message||e)}}}
+const arr=v=>v>0?'<b class="g">▲ Up</b>':v<0?'<b class="r">▼ Down</b>':'<span>■ Range</span>';
+const f2=v=>v>=1000?v.toFixed(1):v.toFixed(2);
+function drawT(){
+  let h='<tr><th>Asset</th><th>Price</th><th>1H</th><th>4H</th><th>1D</th><th>RSI 1D</th><th>Bias</th><th>Typical daily move (±1 ATR)</th><th>Prev day H / L</th><th>7-day H / L</th><th>vs EMA200 (1D)</th></tr>';
+  for(const [n] of INS){const t=TD[n];
+    if(!t){h+=`<tr><td>${n}</td><td colspan=10>loading...</td></tr>`;continue}
+    if(t.err){h+=`<tr><td>${n}</td><td colspan=10 class="r">failed: ${t.err} (wrong symbol, or the request was blocked)</td></tr>`;continue}
+    const sc=t.H.st+t.H4.st+2*t.D.st,b=sc>=3?'<b class="g">Bullish</b>':sc<=-3?'<b class="r">Bearish</b>':'Mixed';
+    h+=`<tr><td><b>${n}</b></td><td>${f2(t.p)}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}${t.D.rsi>70?' (hot)':t.D.rsi<30?' (cold)':''}</td><td>${b}</td><td>${f2(t.p-t.a)} to ${f2(t.p+t.a)} (±${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td><td>${t.e200?(t.p>t.e200?'<span class="g">above</span>':'<span class="r">below</span>')+' '+f2(t.e200):'n/a'}</td></tr>`}
+  $('tt').innerHTML=h;
+}
+function corr(){
+  const ok=INS.filter(([n])=>TD[n]&&TD[n].d);if(ok.length<2){$('cr').innerHTML='';return}
+  const maps=ok.map(([n])=>{const m={};TD[n].d.forEach(x=>m[Math.floor(x.t/864e5)]=x.c);return m});
+  const days=Object.keys(maps[0]).filter(d=>maps.every(m=>m[d])).map(Number).sort((a,b)=>a-b).slice(-31);
+  const Rt=maps.map(m=>days.slice(1).map((d,i)=>m[d]/m[days[i]]-1));
+  const pc=(x,y)=>{const n=x.length,mx=x.reduce((a,b)=>a+b)/n,my=y.reduce((a,b)=>a+b)/n;let sxy=0,sx=0,sy=0;for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sx+=(x[i]-mx)**2;sy+=(y[i]-my)**2}return sxy/Math.sqrt(sx*sy)};
+  let h='<table><tr><th>30-day correlation</th>'+ok.map(([n])=>`<th>${n}</th>`).join('')+'</tr>';
+  ok.forEach(([n],i)=>{h+=`<tr><td>${n}</td>`+ok.map((_,j)=>{const c=i==j?1:pc(Rt[i],Rt[j]);return `<td class="${c>0.3?'g':c<-0.3?'r':''}">${isNaN(c)?'-':c.toFixed(2)}</td>`}).join('')+'</tr>'});
+  $('cr').innerHTML=h+'</table>';
+}
+function calc(){
+  const t=TD[$('pi').value];if(!t||t.err){$('po').textContent='waiting for data...';return}
+  const cap=+$('pc').value,rk=+$('pr').value/100,sd=t.a*(+$('pk').value||1),u=cap*rk/sd,nt=u*t.p;
+  $('po').innerHTML=`Risk $${(cap*rk).toFixed(2)} | stop ${f2(sd)} away (${(sd/t.p*100).toFixed(2)}%) | size ${u.toFixed(4)} units | notional $${nt.toFixed(0)} | leverage needed <b class="${nt/cap>10?'r':'g'}">${(nt/cap).toFixed(1)}x</b>`;
+}
+async function refreshTrend(){await Promise.all(INS.map(([n])=>load(n)));drawT();corr();calc()}
+$('pi').innerHTML=INS.map(([n])=>`<option>${n}</option>`).join('');
+['pc','pr','pk','pi'].forEach(i=>$(i).onchange=calc);
+const inp='background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px';
+$('sy').innerHTML='Contract symbols (editable): '+INS.map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ')+` <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
+$('sy').onchange=e=>{const n=e.target.dataset.n;if(n){SY[n]=e.target.value.trim();try{localStorage.setItem('of_sy',JSON.stringify(SY))}catch(_){}load(n).then(()=>{drawT();corr();calc()})}};
+$('fb').onclick=async()=>{const q=$('fq').value.trim().toUpperCase();if(!q)return;try{const j=await(await fetch('https://open-api.bingx.com/openApi/swap/v2/quote/contracts')).json();$('fr').textContent=j.data.filter(x=>x.symbol.toUpperCase().includes(q)).slice(0,10).map(x=>x.symbol).join('   ')||'no match'}catch(e){$('fr').textContent='search failed: '+e.message}};
+const chk=a=>socks.forEach(x=>x.check&&x.check(a));
+setInterval(()=>chk(),5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){chk(4000);try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}refreshTrend()}});
+addEventListener('online',()=>chk(0));addEventListener('pageshow',()=>chk(4000));addEventListener('focus',()=>chk(8000));
 function blocks(){
   const b=S.blocks;let bu=0,se=0;b.forEach(x=>x.buy?bu+=x.usd:se+=x.usd);
   $('bsum').innerHTML=`<div class="d">Large buys $${f(bu/1000)}K &nbsp; Large sells $${f(se/1000)}K</div><div class="bar"><i style="width:${bu/((bu+se)||1)*100}%"></i></div>`;
@@ -297,7 +364,7 @@ $('de').onclick=()=>dl('events.csv',[['ts','type','symbol','a','b','c','d'],...R
 $('prem').onchange=()=>{S.opt=[];S.tot={bC:0,sC:0,bP:0,sP:0}};
 $('tick').value=SYM.PAXG.tick;
 start();
-showAl();setInterval(tick,250);
+showAl();refreshTrend();setInterval(refreshTrend,60000);setInterval(tick,250);
 </script>
 </body>
 </html>
