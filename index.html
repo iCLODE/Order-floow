@@ -312,7 +312,15 @@ const ema=(a,n)=>{const k=2/(n+1);let e=a[0];for(let i=1;i<a.length;i++)e=a[i]*k
 const rsi=(c,n=14)=>{let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];d>0?g+=d:l-=d}g/=n;l/=n;for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}return l==0?100:100-100/(1+g/l)};
 const atr=(k,n=14)=>{const tr=[];for(let i=1;i<k.length;i++)tr.push(Math.max(k[i].h-k[i].l,Math.abs(k[i].h-k[i-1].c),Math.abs(k[i].l-k[i-1].c)));let a=tr.slice(0,n).reduce((x,y)=>x+y,0)/n;for(let i=n;i<tr.length;i++)a=(a*(n-1)+tr[i])/n;return a};
 function tfa(k){const c=k.map(x=>x.c),p=c[c.length-1],e20=ema(c,20),e50=ema(c,50);return{p,st:p>e20&&e20>e50?1:p<e20&&e20<e50?-1:0,rsi:rsi(c)}}
-async function kl(sym,iv,lim){const r=await fetch(`https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${lim}`);const j=await r.json();if(!j.data||j.data.length<60)throw new Error(j.msg||'no data');return j.data.map(x=>({t:+x.time,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t)}
+let PM=0;
+async function fj(u){const P=['','https://corsproxy.io/?url=','https://api.allorigins.win/raw?url='];
+  for(let k=0;k<P.length;k++){const q=(PM+k)%P.length;try{const r=await fetch(P[q]?P[q]+encodeURIComponent(u):u);if(r.ok){const j=await r.json();PM=q;return j}}catch(_){}}
+  throw new Error('request blocked (CORS) and proxies failed')}
+async function kl(sym,iv,lim){
+  if(sym=='BTC-USDT'){try{const a=await(await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=${iv}&limit=${lim}`)).json();if(a.length>60)return a.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}))}catch(_){}}
+  const j=await fj(`https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${lim}`);
+  if(!j.data||j.data.length<60)throw new Error(j.msg||'no data for this symbol');
+  return j.data.map(x=>({t:+x.time,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t)}
 async function load(n){try{const s=symOf(n);const [h,h4,d]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260)]);const w=d.slice(-8,-1);
   TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}catch(e){TD[n]={err:String(e.message||e)}}}
 const arr=v=>v>0?'<b class="g">▲ Up</b>':v<0?'<b class="r">▼ Down</b>':'<span>■ Range</span>';
@@ -347,7 +355,7 @@ $('pi').innerHTML=INS.map(([n])=>`<option>${n}</option>`).join('');
 const inp='background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px';
 $('sy').innerHTML='Contract symbols (editable): '+INS.map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ')+` <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
 $('sy').onchange=e=>{const n=e.target.dataset.n;if(n){SY[n]=e.target.value.trim();try{localStorage.setItem('of_sy',JSON.stringify(SY))}catch(_){}load(n).then(()=>{drawT();corr();calc()})}};
-$('fb').onclick=async()=>{const q=$('fq').value.trim().toUpperCase();if(!q)return;try{const j=await(await fetch('https://open-api.bingx.com/openApi/swap/v2/quote/contracts')).json();$('fr').textContent=j.data.filter(x=>x.symbol.toUpperCase().includes(q)).slice(0,10).map(x=>x.symbol).join('   ')||'no match'}catch(e){$('fr').textContent='search failed: '+e.message}};
+$('fb').onclick=async()=>{const q=$('fq').value.trim().toUpperCase();if(!q)return;try{const j=await fj('https://open-api.bingx.com/openApi/swap/v2/quote/contracts');$('fr').textContent=j.data.filter(x=>x.symbol.toUpperCase().includes(q)).slice(0,10).map(x=>x.symbol).join('   ')||'no match'}catch(e){$('fr').textContent='search failed: '+e.message}};
 const chk=a=>socks.forEach(x=>x.check&&x.check(a));
 setInterval(()=>chk(),5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){chk(4000);try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}refreshTrend()}});
