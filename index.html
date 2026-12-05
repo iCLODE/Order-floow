@@ -66,7 +66,7 @@ th{color:var(--mu);font-weight:500}
 <div id="cr" class="d" style="overflow:auto;margin-top:8px"></div>
 <div class="d" style="margin-top:10px">Position size: capital $<input id="pc" type="number" value="1000"> risk % <input id="pr" type="number" value="1" step="0.1"> stop (x daily ATR) <input id="pk" type="number" value="1" step="0.25"> <select id="pi"></select> <div id="po" style="margin-top:6px"></div></div>
 <div class="note" id="sy"></div>
-<div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: Twelve Data (gold, XAUEUR, Nasdaq) and Binance (BTC). Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
+<div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: Twelve Data (gold, QQQ), Hyperliquid (Nasdaq 100) and Binance (BTC). Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
   <section><h2>Footprint (selected exchanges combined)</h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
   <section><h2>Liquidity heatmap</h2><canvas id="hm" width="900" height="340"></canvas>
@@ -327,7 +327,7 @@ $('aladd').onclick=()=>{
 $('alst').onclick=e=>{const i=e.target.dataset.i;if(i!=null){AL.splice(+i,1);saveAl();showAl()}};
 try{$('nt').value=localStorage.getItem('of_nt')||''}catch(_){}
 $('nt').onchange=()=>{try{localStorage.setItem('of_nt',$('nt').value.trim())}catch(_){}};
-const INS=[['XAUUSD','NCCOGOLD2USD-USDT'],['NASDAQ100','NCSINASDAQ1002USD-USDT'],['BTCUSD','BTC-USDT']];
+const INS=[['XAUUSD','NCCOGOLD2USD-USDT'],['NASDAQ100','xyz:XYZ100'],['QQQ','QQQ'],['BTCUSD','BTC-USDT']];
 let SY=(()=>{try{return JSON.parse(localStorage.getItem('of_sy'))||{}}catch(_){return{}}})();
 const symOf=n=>SY[n]||INS.find(x=>x[0]==n)[1];
 const TD={};
@@ -340,12 +340,17 @@ async function fj(u){const P=['','https://corsproxy.io/?url=','https://api.allor
   for(let k=0;k<P.length;k++){const q=(PM+k)%P.length;try{const r=await fetch(P[q]?P[q]+encodeURIComponent(u):u);if(r.ok){const j=await r.json();PM=q;return j}}catch(_){}}
   throw new Error('request blocked (CORS) and proxies failed')}
 async function kl(sym,iv,lim){
+  if(sym.startsWith('xyz:')){const ms={'1h':36e5,'4h':144e5,'1d':864e5}[iv],now=Date.now();
+    const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:sym,interval:iv,startTime:now-lim*ms,endTime:now}})});
+    const a=await r.json();if(!Array.isArray(a)||a.length<60)throw new Error('Hyperliquid returned no data for '+sym);
+    return a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c})).sort((u,v)=>u.t-v.t)}
   if(sym=='BTC-USDT'){try{const a=await(await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=${iv}&limit=${lim}`)).json();if(a.length>60)return a.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}))}catch(_){}}
   const j=await fj(`https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${lim}`);
   if(!j.data||j.data.length<60)throw new Error(j.msg||'no data for this symbol');
   return j.data.map(x=>({t:+x.time,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t)}
 const KEY=()=>{try{return localStorage.getItem('of_tk')||''}catch(_){return''}};
-const TDS={XAUUSD:'XAU/USD',NASDAQ100:'NDX'};
+const TDS={XAUUSD:'XAU/USD',QQQ:'QQQ'};
+const dn=n=>n=='QQQ'?'QQQ (ETF)':n=='NASDAQ100'?'NASDAQ100 (XYZ100)':n;
 const tdOf=n=>SY['td:'+n]||TDS[n];
 let lastTD=0;
 function build(n,h,h4,d){const w=d.slice(-8,-1);TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}
@@ -362,10 +367,10 @@ const f2=v=>v>=1000?v.toFixed(1):v.toFixed(2);
 function drawT(){
   let h='<tr><th>Asset</th><th>Price</th><th>1H</th><th>4H</th><th>1D</th><th>RSI 1D</th><th>Bias</th><th>Typical daily move (±1 ATR)</th><th>Prev day H / L</th><th>7-day H / L</th><th>vs EMA200 (1D)</th></tr>';
   for(const [n] of INS){const t=TD[n];
-    if(!t){h+=`<tr><td>${n}</td><td colspan=10>loading...</td></tr>`;continue}
-    if(t.err){h+=`<tr><td>${n}</td><td colspan=10 class="r">failed: ${t.err} (wrong symbol, or the request was blocked)</td></tr>`;continue}
+    if(!t){h+=`<tr><td>${dn(n)}</td><td colspan=10>loading...</td></tr>`;continue}
+    if(t.err){h+=`<tr><td>${dn(n)}</td><td colspan=10 class="r">failed: ${t.err} (wrong symbol, or the request was blocked)</td></tr>`;continue}
     const sc=t.H.st+t.H4.st+2*t.D.st,b=sc>=3?'<b class="g">Bullish</b>':sc<=-3?'<b class="r">Bearish</b>':'Mixed';
-    h+=`<tr><td><b>${n}</b></td><td>${f2(t.p)}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}${t.D.rsi>70?' (hot)':t.D.rsi<30?' (cold)':''}</td><td>${b}</td><td>${f2(t.p-t.a)} to ${f2(t.p+t.a)} (±${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td><td>${t.e200?(t.p>t.e200?'<span class="g">above</span>':'<span class="r">below</span>')+' '+f2(t.e200):'n/a'}</td></tr>`}
+    h+=`<tr><td><b>${dn(n)}</b></td><td>${f2(t.p)}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}${t.D.rsi>70?' (hot)':t.D.rsi<30?' (cold)':''}</td><td>${b}</td><td>${f2(t.p-t.a)} to ${f2(t.p+t.a)} (±${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td><td>${t.e200?(t.p>t.e200?'<span class="g">above</span>':'<span class="r">below</span>')+' '+f2(t.e200):'n/a'}</td></tr>`}
   $('tt').innerHTML=h;
 }
 function corr(){
@@ -384,15 +389,15 @@ function calc(){
   $('po').innerHTML=`Risk $${(cap*rk).toFixed(2)} | stop ${f2(sd)} away (${(sd/t.p*100).toFixed(2)}%) | size ${u.toFixed(4)} units | notional $${nt.toFixed(0)} | leverage needed <b class="${nt/cap>10?'r':'g'}">${(nt/cap).toFixed(1)}x</b>`;
 }
 async function refreshTrend(){
-  const names=INS.map(x=>x[0]).filter(n=>n!='BTCUSD'),jobs=[load('BTCUSD')];
-  if(KEY()){const er=names.some(n=>!TD[n]||TD[n].err);if(Date.now()-lastTD>(er?6e5:9e5)){lastTD=Date.now();jobs.push(loadTD(names))}}
-  else jobs.push(...names.map(load));
+  const tdn=['XAUUSD','QQQ'],jobs=[load('BTCUSD'),load('NASDAQ100')];
+  if(KEY()){const er=tdn.some(n=>!TD[n]||TD[n].err);if(Date.now()-lastTD>(er?6e5:9e5)){lastTD=Date.now();jobs.push(loadTD(tdn))}}
+  else{jobs.push(load('XAUUSD'));if(!TD.QQQ)TD.QQQ={err:'needs a Twelve Data key'}}
   await Promise.all(jobs);drawT();corr();calc()}
 $('pi').innerHTML=INS.map(([n])=>`<option>${n}</option>`).join('');
 ['pc','pr','pk','pi'].forEach(i=>$(i).onchange=calc);
 const inp='background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px';
-const bxf=INS.map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ');
-$('sy').innerHTML=`Gold and Nasdaq need a free API key from twelvedata.com: <input id="tk" type="password" placeholder="Twelve Data key" value="${KEY()}" style="width:200px;${inp}"><br>Twelve Data symbols (NASDAQ100 uses the NDX index; if your plan blocks it, write QQQ, which is an ETF and trades near 1/41 of the index price): ${['XAUUSD','NASDAQ100'].map(n=>`<label>${n} <input data-t="${n}" value="${tdOf(n)}" style="width:95px;${inp}"></label>`).join(' ')}<br>Fallback without a key (BingX, often blocked): ${bxf} <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
+const bxf=INS.filter(x=>x[0]=='XAUUSD'||x[0]=='BTCUSD').map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ');
+$('sy').innerHTML=`Gold and QQQ need a free API key from twelvedata.com: <input id="tk" type="password" placeholder="Twelve Data key" value="${KEY()}" style="width:200px;${inp}"><br>Twelve Data symbols (NASDAQ100 comes from Hyperliquid XYZ100, which tracks Nasdaq-100 futures, with no key; QQQ is an ETF at about 1/41 of the index price): ${['XAUUSD','QQQ'].map(n=>`<label>${n} <input data-t="${n}" value="${tdOf(n)}" style="width:95px;${inp}"></label>`).join(' ')}<br>Gold fallback without a key (BingX, often blocked): ${bxf} <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
 $('sy').onchange=e=>{const t=e.target,v=t.value.trim();
   try{if(t.id=='tk')localStorage.setItem('of_tk',v);else if(t.dataset.t)SY['td:'+t.dataset.t]=v;else if(t.dataset.n)SY[t.dataset.n]=v;localStorage.setItem('of_sy',JSON.stringify(SY))}catch(_){}
   if(t.id=='tk'||t.dataset.t){lastTD=0;refreshTrend()}else if(t.dataset.n)load(t.dataset.n).then(()=>{drawT();corr();calc()})};
