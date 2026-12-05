@@ -169,7 +169,7 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
   <div class="d" style="overflow:auto"><table id="pa-t"></table></div>
   <div class="h d">Closed trades (last 10)</div>
   <div class="d" style="overflow:auto"><table id="pa-h"></table></div>
-  <div class="ctl d"><button id="pa-rs">Reset account to the starting balance</button><label class="fld" style="flex-direction:row;align-items:center">Add funds $<input id="pa-fd" type="number" step="100" min="0" style="width:100px"></label><button id="pa-fb">Deposit</button></div>
+  <div class="ctl d"><button id="pa-rs">Reset account to the starting balance</button><label class="fld" style="flex-direction:row;align-items:center">Amount $<input id="pa-fd" type="number" step="any" min="0" placeholder="any amount" style="width:130px"></label><button id="pa-fb" class="bu">Deposit</button><button id="pa-fw" class="se">Withdraw</button><button id="pa-fz" title="Withdraw everything that is not locked as margin">Withdraw all</button></div>
   <div class="note">Trades the symbol selected at the top at the live mid price. A buy fills at the ask (price + spread/2) and a sell at the bid (price − spread/2); long positions are marked at the bid and shorts at the ask. Margin = notional ÷ leverage. Margin level = equity ÷ used margin. Below the margin-call level you get a warning; at the stop-out level the worst position is closed automatically; if the whole balance is lost the account shows as liquidated. P/L only updates live for the symbol currently selected. Saved in this browser only. Gold: 0.01 lot is about 1 oz on most MT5 brokers (set "Units per 1 lot" to 100).</div>
   <div class="ctl d"><a class="ex" id="ex" target="_blank" rel="noopener noreferrer">Open a demo account on Exness</a><span class="note" style="margin:0">Exness creates demo accounts in its own client area (sign up, then Open New Account, then Demo). A website cannot create one for you.</span></div>
   <div id="pa-mct" class="mct" hidden></div>
@@ -618,7 +618,7 @@ function paOpen(s){
 function paOv(title,html,wipe,cls){
   $('pa-ovt').textContent=title;$('pa-ovt').className=cls||'r';$('pa-ovx').innerHTML=html;$('pa-ovr').hidden=!wipe;$('pa-ov').hidden=false;beep(220,3,true)}
 function paWipeChk(){
-  if(!PA.dead&&!PA.pos.length&&PA.bal<=0.01){PA.dead=true;paSave();
+  if(!PA.dead&&!PA.wd&&!PA.pos.length&&PA.bal<=0.01){PA.dead=true;paSave();
     paOv('ACCOUNT LIQUIDATED','Your whole balance is gone. The account was closed out by the stop-out and nothing is left to trade with.<br>Reset the account to start again.',true)}}
 function paDraw(){
   const a=acct(),C=CF(),eq=a.eq;
@@ -731,7 +731,16 @@ $('pa-um').onchange=()=>{const A=$('pa-um').value=='A';$('pa-sl').placeholder=A?
 $('pa-um').onchange();
 $('pa-t').onclick=e=>{if(e.target.dataset.e){edOpen(e.target.dataset.e);return}const id=e.target.dataset.c;if(!id)return;const p=PA.pos.find(x=>x.id==id);if(p&&LP[p.k]){paClose(p,LP[p.k],'manual');paDraw()}};
 $('pa-rs').onclick=()=>{if(!confirm('Reset the demo account? All positions and history will be deleted.'))return;PA=PA0();paSave();paMsg('');$('pa-ov').hidden=true;paDraw()};
-$('pa-fb').onclick=()=>{const v=+$('pa-fd').value;if(!(v>0))return;PA.bal+=v;if(PA.dead&&PA.bal>0.01)PA.dead=false;paSave();$('pa-fd').value='';paMsg('Deposited '+usd(v)+'.');paDraw()};
+$('pa-fb').onclick=()=>{const v=+$('pa-fd').value;if(!(v>0))return;PA.bal+=v;PA.wd=false;if(PA.dead&&PA.bal>0.01)PA.dead=false;paSave();$('pa-fd').value='';paMsg('Deposited '+usd(v)+'.');paDraw()};
+function paWd(all){
+  if(PA.dead){paMsg('Account liquidated. Deposit or reset first.',1);return}
+  const a=acct(),max=Math.max(0,Math.min(PA.bal,a.free));
+  let v=all?max:+$('pa-fd').value;
+  if(!(v>0)){paMsg(all?'Nothing available to withdraw.':'Enter an amount to withdraw.',1);return}
+  if(v>max+1e-9){paMsg('You can withdraw at most '+usd(max)+(PA.pos.length?' while positions are open (the rest is locked as margin).':'.'),1);return}
+  PA.bal=Math.max(0,PA.bal-v);if(PA.bal<0.005)PA.bal=0;if(!PA.pos.length&&PA.bal==0)PA.wd=true;
+  paSave();$('pa-fd').value='';paMsg('Withdrew '+usd(v)+'.');paDraw()}
+$('pa-fw').onclick=()=>paWd(0);$('pa-fz').onclick=()=>paWd(1);
 $('pa-ovc').onclick=()=>{$('pa-ov').hidden=true};
 $('pa-ovr').onclick=()=>{PA=PA0();paSave();$('pa-ov').hidden=true;paMsg('');paDraw()};
 $('ex').href=EXNESS_URL;
