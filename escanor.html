@@ -596,16 +596,34 @@ async function cpOrder(side){
   cpBusy=true;cpMsg('Sending order...');
   try{const j=await cpReq('POST','/api/v1/positions',t);await cpConfirm(j.dealReference);cpMsg((side>0?'Bought ':'Sold ')+size+' '+epic+'.');await cpRefresh()}catch(e){cpMsg(cpErr(e),1)}
   cpBusy=false}
+async function cpCloseDeal(x){
+  const q=x.position,epic=x.market&&x.market.epic;
+  try{
+    const j=await cpReq('DELETE','/api/v1/positions/'+encodeURIComponent(q.dealId));
+    if(j&&j.dealReference)await cpConfirm(j.dealReference);
+    return 'closed';
+  }catch(e){
+    if(!(e instanceof TypeError))throw e;
+    // The browser blocked the DELETE request (CORS). Fallback: an opposite order, which closes the trade only when hedging mode is off.
+    const pr=await cpReq('GET','/api/v1/accounts/preferences');
+    if(pr.hedgingMode!==false)throw new Error('The browser blocks the close request (CORS), and an opposite order would open a new position because hedging mode is on or unknown. Close it from the Capital.com app, or turn hedging mode off in its settings.');
+    if(!epic)throw new Error('Unknown market for this position.');
+    const j=await cpReq('POST','/api/v1/positions',{epic,direction:q.direction=='BUY'?'SELL':'BUY',size:q.size});
+    await cpConfirm(j.dealReference);
+    return 'offset';
+  }}
 async function cpClose(id){
-  if(cpBusy)return;cpBusy=true;cpMsg('Closing...');
-  try{const j=await cpReq('DELETE','/api/v1/positions/'+encodeURIComponent(id));if(j&&j.dealReference)await cpConfirm(j.dealReference);cpMsg('Position closed.');await cpRefresh()}catch(e){cpMsg(cpErr(e),1)}
+  if(cpBusy)return;
+  const x=cpPos.find(y=>y.position&&y.position.dealId==id);if(!x)return;
+  cpBusy=true;cpMsg('Closing...');
+  try{const r=await cpCloseDeal(x);cpMsg(r=='offset'?'Closed with an opposite order.':'Position closed.');await cpRefresh()}catch(e){cpMsg(cpErr(e),1)}
   cpBusy=false}
 async function cpCloseAll(){
   if(!cpOn||cpBusy||!cpPos.length)return;
   if(!confirm('Close all '+cpPos.length+' open positions?'))return;
-  cpBusy=true;let ok=0,bad=0;
-  for(const x of cpPos.slice()){try{const j=await cpReq('DELETE','/api/v1/positions/'+encodeURIComponent(x.position.dealId));if(j&&j.dealReference)await cpConfirm(j.dealReference);ok++}catch(_){bad++}}
-  cpMsg('Closed '+ok+(bad?', failed '+bad:'')+'.',bad>0);await cpRefresh();cpBusy=false}
+  cpBusy=true;let ok=0,bad=0,last='';
+  for(const x of cpPos.slice()){try{await cpCloseDeal(x);ok++}catch(e){bad++;last=cpErr(e)}}
+  cpMsg('Closed '+ok+(bad?', failed '+bad+(last?': '+last:''):'')+'.',bad>0);await cpRefresh();cpBusy=false}
 async function cpMod(id){
   const x=cpPos.find(y=>y.position&&y.position.dealId==id);if(!x||cpBusy)return;const q=x.position;
   const sl=prompt('Stop loss price (empty = leave unchanged)',q.stopLevel||'');if(sl===null)return;
