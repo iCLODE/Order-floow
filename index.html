@@ -66,7 +66,7 @@ th{color:var(--mu);font-weight:500}
 <div id="cr" class="d" style="overflow:auto;margin-top:8px"></div>
 <div class="d" style="margin-top:10px">Position size: capital $<input id="pc" type="number" value="1000"> risk % <input id="pr" type="number" value="1" step="0.1"> stop (x daily ATR) <input id="pk" type="number" value="1" step="0.25"> <select id="pi"></select> <div id="po" style="margin-top:6px"></div></div>
 <div class="note" id="sy"></div>
-<div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: BingX perpetual contracts that track each market. Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
+<div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: Twelve Data (gold, XAUEUR, Nasdaq) and Binance (BTC). Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
   <section><h2>Footprint (selected exchanges combined)</h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
   <section><h2>Liquidity heatmap</h2><canvas id="hm" width="900" height="340"></canvas>
@@ -321,8 +321,19 @@ async function kl(sym,iv,lim){
   const j=await fj(`https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${lim}`);
   if(!j.data||j.data.length<60)throw new Error(j.msg||'no data for this symbol');
   return j.data.map(x=>({t:+x.time,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t)}
-async function load(n){try{const s=symOf(n);const [h,h4,d]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260)]);const w=d.slice(-8,-1);
-  TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}catch(e){TD[n]={err:String(e.message||e)}}}
+const KEY=()=>{try{return localStorage.getItem('of_tk')||''}catch(_){return''}};
+const TDS={XAUUSD:'XAU/USD',XAUEUR:'XAU/EUR',NASDAQ100:'QQQ'};
+const tdOf=n=>SY['td:'+n]||TDS[n];
+let lastTD=0;
+function build(n,h,h4,d){const w=d.slice(-8,-1);TD[n]={p:h[h.length-1].c,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l)),e200:d.length>=200?ema(d.map(x=>x.c),200):null,d}}
+async function load(n){try{const s=symOf(n);const [h,h4,d]=await Promise.all([kl(s,'1h',300),kl(s,'4h',300),kl(s,'1d',260)]);build(n,h,h4,d)}catch(e){TD[n]={err:String(e.message||e)}}}
+const tdParse=v=>v.map(x=>({t:Date.parse(x.datetime.length==10?x.datetime+'T00:00:00Z':x.datetime.replace(' ','T')+'Z'),o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t);
+const agg4=h=>{const g={};h.forEach(x=>{const k=Math.floor(x.t/144e5),c=g[k];if(!c)g[k]={t:k*144e5,o:x.o,h:x.h,l:x.l,c:x.c};else{c.h=Math.max(c.h,x.h);c.l=Math.min(c.l,x.l);c.c=x.c}});return Object.values(g).sort((a,b)=>a.t-b.t)};
+async function tdGet(sy,iv,n){const j=await(await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sy.join(','))}&interval=${iv}&outputsize=${n}&timezone=UTC&apikey=${encodeURIComponent(KEY())}`)).json();if(j.status=='error')throw new Error(j.message||'Twelve Data error');return sy.length==1?{[sy[0]]:j}:j}
+async function loadTD(names){
+  try{const sy=names.map(tdOf);const [a,b]=await Promise.all([tdGet(sy,'1h',300),tdGet(sy,'1day',260)]);
+    names.forEach((n,i)=>{try{const x=a[sy[i]],y=b[sy[i]];if(!x||x.status=='error'||!x.values)throw new Error((x&&x.message)||'no data');if(!y||y.status=='error'||!y.values)throw new Error((y&&y.message)||'no data');const h=tdParse(x.values);build(n,h,agg4(h),tdParse(y.values))}catch(e){TD[n]={err:String(e.message||e)}}})
+  }catch(e){names.forEach(n=>TD[n]={err:String(e.message||e)})}}
 const arr=v=>v>0?'<b class="g">▲ Up</b>':v<0?'<b class="r">▼ Down</b>':'<span>■ Range</span>';
 const f2=v=>v>=1000?v.toFixed(1):v.toFixed(2);
 function drawT(){
@@ -349,12 +360,19 @@ function calc(){
   const cap=+$('pc').value,rk=+$('pr').value/100,sd=t.a*(+$('pk').value||1),u=cap*rk/sd,nt=u*t.p;
   $('po').innerHTML=`Risk $${(cap*rk).toFixed(2)} | stop ${f2(sd)} away (${(sd/t.p*100).toFixed(2)}%) | size ${u.toFixed(4)} units | notional $${nt.toFixed(0)} | leverage needed <b class="${nt/cap>10?'r':'g'}">${(nt/cap).toFixed(1)}x</b>`;
 }
-async function refreshTrend(){await Promise.all(INS.map(([n])=>load(n)));drawT();corr();calc()}
+async function refreshTrend(){
+  const names=INS.map(x=>x[0]).filter(n=>n!='BTCUSD'),jobs=[load('BTCUSD')];
+  if(KEY()){const er=names.some(n=>!TD[n]||TD[n].err);if(Date.now()-lastTD>(er?60000:9e5)){lastTD=Date.now();jobs.push(loadTD(names))}}
+  else jobs.push(...names.map(load));
+  await Promise.all(jobs);drawT();corr();calc()}
 $('pi').innerHTML=INS.map(([n])=>`<option>${n}</option>`).join('');
 ['pc','pr','pk','pi'].forEach(i=>$(i).onchange=calc);
 const inp='background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:4px 6px';
-$('sy').innerHTML='Contract symbols (editable): '+INS.map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ')+` <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
-$('sy').onchange=e=>{const n=e.target.dataset.n;if(n){SY[n]=e.target.value.trim();try{localStorage.setItem('of_sy',JSON.stringify(SY))}catch(_){}load(n).then(()=>{drawT();corr();calc()})}};
+const bxf=INS.map(([n])=>`<label>${n} <input data-n="${n}" value="${symOf(n)}" style="width:215px;${inp}"></label>`).join(' ');
+$('sy').innerHTML=`Gold, XAUEUR and Nasdaq need a free API key from twelvedata.com: <input id="tk" type="password" placeholder="Twelve Data key" value="${KEY()}" style="width:200px;${inp}"><br>Twelve Data symbols (NASDAQ100 uses the QQQ ETF as a proxy; try NDX if your plan allows): ${['XAUUSD','XAUEUR','NASDAQ100'].map(n=>`<label>${n} <input data-t="${n}" value="${tdOf(n)}" style="width:95px;${inp}"></label>`).join(' ')}<br>Fallback without a key (BingX, often blocked): ${bxf} <input id="fq" placeholder="find e.g. NASDAQ" style="width:130px;${inp}"> <button id="fb">Find</button> <span id="fr" class="d"></span>`;
+$('sy').onchange=e=>{const t=e.target,v=t.value.trim();
+  try{if(t.id=='tk')localStorage.setItem('of_tk',v);else if(t.dataset.t)SY['td:'+t.dataset.t]=v;else if(t.dataset.n)SY[t.dataset.n]=v;localStorage.setItem('of_sy',JSON.stringify(SY))}catch(_){}
+  if(t.id=='tk'||t.dataset.t){lastTD=0;refreshTrend()}else if(t.dataset.n)load(t.dataset.n).then(()=>{drawT();corr();calc()})};
 $('fb').onclick=async()=>{const q=$('fq').value.trim().toUpperCase();if(!q)return;try{const j=await fj('https://open-api.bingx.com/openApi/swap/v2/quote/contracts');$('fr').textContent=j.data.filter(x=>x.symbol.toUpperCase().includes(q)).slice(0,10).map(x=>x.symbol).join('   ')||'no match'}catch(e){$('fr').textContent='search failed: '+e.message}};
 const chk=a=>socks.forEach(x=>x.check&&x.check(a));
 setInterval(()=>chk(),5000);
