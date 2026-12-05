@@ -70,7 +70,7 @@ th{color:var(--mu);font-weight:500}
   <section><h2>Footprint (selected exchanges combined)</h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
   <section><h2>Liquidity heatmap</h2><canvas id="hm" width="900" height="340"></canvas>
-    <div class="note">Green = resting bids, red = resting asks. Brighter = larger size.</div></section>
+    <div class="note">Green = resting bids, red = resting asks. Brighter = larger size. White line = POC (price with the most traded volume over the last 20 candles), dotted = value area (70% of volume), bars on the right = volume profile.</div></section>
   <section><h2>Current walls</h2><div class="d log" id="wl"></div>
     <h2 style="margin-top:12px">Pull / fill log</h2><div class="d log" id="lg"></div></section>
   <section class="wide"><h2>Options Flow (Deribit)</h2><div id="osum"></div>
@@ -209,6 +209,15 @@ function walls(m,ts){
 }
 const dec=()=>S.tick<1?(String(S.tick).split('.')[1]||'').length:0;
 
+function prof(){
+  const p={};let t=0;
+  for(const k in S.can)for(const l in S.can[k]){const v=S.can[k][l][0]+S.can[k][l][1];p[l]=(p[l]||0)+v;t+=v}
+  const ls=Object.keys(p).map(Number);if(!ls.length)return null;
+  let poc=ls[0];ls.forEach(l=>{if(p[l]>p[poc])poc=l});
+  ls.sort((a,b)=>a-b);let lo=ls.indexOf(poc),hi=lo,acc=p[poc];
+  while(acc<0.7*t&&(lo>0||hi<ls.length-1)){const dn=lo>0?p[ls[lo-1]]:-1,up=hi<ls.length-1?p[ls[hi+1]]:-1;if(up>=dn){hi++;acc+=p[ls[hi]]}else{lo--;acc+=p[ls[lo]]}}
+  return{poc,vah:ls[hi],val:ls[lo],p};
+}
 function heat(){
   const cv=$('hm'),x=cv.getContext('2d'),W=cv.width,H=cv.height,rh=H/ROWS,cw=W/MAXC;
   x.clearRect(0,0,W,H);
@@ -228,6 +237,16 @@ function heat(){
   });
   x.fillStyle='#7f93b0';x.font='11px monospace';
   for(let i=-3;i<=3;i++)x.fillText((((mid+i*10)*S.tick)).toFixed(dec()),4,H/2-i*10*rh);
+  const P=prof();
+  if(P){
+    const mp=P.p[P.poc];
+    for(const l in P.p){const y=H/2+(mid-l)*rh-rh/2;if(y<-rh||y>H)continue;x.fillStyle='rgba(255,255,255,0.22)';x.fillRect(W-P.p[l]/mp*W*0.18,y,P.p[l]/mp*W*0.18,rh)}
+    const ln=(l,col,lab,dash)=>{let y=H/2+(mid-l)*rh;const off=y<12||y>H-6;y=Math.min(H-6,Math.max(12,y));
+      x.strokeStyle=col;x.lineWidth=dash?1:2;x.setLineDash(dash?[4,4]:[]);x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.setLineDash([]);
+      x.fillStyle=col;x.font='bold 12px monospace';x.textAlign='right';
+      x.fillText(lab+' '+(l*S.tick).toFixed(dec())+(off?(y<H/2?' ▲':' ▼'):''),W-4,y-3)};
+    ln(P.vah,'#9bb0cc','VAH',1);ln(P.val,'#9bb0cc','VAL',1);ln(P.poc,'#ffffff','POC',0);x.textAlign='left';
+  }
 }
 
 function footprint(){
