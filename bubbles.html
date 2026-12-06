@@ -143,13 +143,14 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
       <label class="fld">Min R:R<input id="sm_rr" type="number" value="1.5" step="0.1" min="0.5"></label>
       <label class="fld">Risk %<input id="sm_rk" type="number" value="1" step="0.1" min="0.1"></label>
       <label class="fld">Min checks (of 8)<input id="sm_mc" type="number" value="5" min="3" max="8"></label>
-      <label class="fld">Swing length<input id="sm_sl" type="number" value="3" min="2" max="8"></label>
+      <label class="fld">Swing length<input id="sm_sl" type="number" value="4" min="2" max="12"></label>
       <label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ht">Require higher-timeframe agreement</label>
+      <label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ai" checked>AI review of each signal</label>
       <button id="sm_rf">Scan now</button>
     </div>
     <div id="sm_card" class="d"></div>
     <canvas id="sm_cv" width="900" height="380" style="height:380px;margin-top:10px"></canvas>
-    <div class="note">Chart: last 90 closed candles of the selected symbol. Boxes = fresh zones (OB solid, FVG light, IFVG dashed; green = bullish, red = bearish). Dashed lines = structure breaks (BOS continuation, CHoCH/MSS reversal, MSS = with displacement). $ = liquidity sweep. Signals are rule-based on closed candles, with fixed levels, a single TP1, and tracked live only while this page is open. A signal is a setup that matches the rules, not a promise of profit; use the demo account first.</div>
+    <div class="note">Chart: last 90 closed candles of the selected symbol. Boxes = fresh zones (OB solid, FVG light, IFVG dashed; green = bullish, red = bearish). Dashed lines = structure breaks (BOS continuation, CHoCH/MSS reversal, MSS = with displacement). $ = liquidity sweep. Signals are rule-based on closed candles, then an AI review (free Pollinations model; the plan and recent candles are sent to that third-party service) judges whether the levels are logical and can reject the trade, with fixed levels, a single TP1, and tracked live only while this page is open. A signal is a setup that matches the rules, not a promise of profit; use the demo account first.</div>
     <div class="d" style="overflow:auto;margin-top:8px"><div class="h" id="sm_st"></div><table id="sm_hs"></table></div></section>
   <section><h2>Footprint (selected exchanges combined) <button id="fpc" type="button"></button></h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
@@ -781,8 +782,9 @@ $('tick').value=SYM.PAXG.tick;
 /* ---- SMC scalp engine (MSS / CHoCH / BOS / OB / FVG / IFVG), TP1 only ---- */
 const TFM={'1m':6e4,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5},HTFOF={'1m':'15m','5m':'1h','15m':'4h'},BGIV={'1m':'1m','5m':'5m','15m':'15m','1h':'1H','4h':'4H'};
 const SM={K:null,H:null,R:null,hb:0,best:null,err:'',lt:0,busy:false,k:null,iv:null,min:5};
-let SIG=(()=>{try{const a=JSON.parse(localStorage.getItem('of_sig'));if(a&&Array.isArray(a.hist)&&a.cur&&a.used)return a}catch(_){}return{cur:{},hist:[],used:{}}})();
-const sigSave=()=>{try{localStorage.setItem('of_sig',JSON.stringify(SIG))}catch(_){}};
+let SIG=(()=>{try{const a=JSON.parse(localStorage.getItem('of_sig2'));if(a&&Array.isArray(a.hist)&&a.cur&&a.used)return a}catch(_){}return{cur:{},hist:[],used:{}}})();
+const sigSave=()=>{try{localStorage.setItem('of_sig2',JSON.stringify(SIG))}catch(_){}};
+const sk=()=>S.k+'|'+SM.iv;
 const zkey=(z,d)=>d+':'+z.kind+':'+z.i+':'+z.lo.toFixed(4);
 const gradeOf=s=>s>=8?'A+':s==7?'A':s==6?'B':s==5?'C':'D';
 
@@ -849,28 +851,34 @@ function smcCand(R,dir,o,px,hb){
   const first=run[0],last=run[run.length-1],org=first.org;
   if(n-1-last.i>90)return null;
   let cs=zs.filter(z=>z.d==dir&&z.fresh&&(z.kind=='OB'?z.ev>=first.i:z.i>=org)&&!SIG.used[zkey(z,dir)]&&(L?z.lo<px:z.hi>px));
+  let rl=Infinity,rh=-Infinity;for(let i=org;i<n;i++){rl=Math.min(rl,K[i].l);rh=Math.max(rh,K[i].h)}
+  const eq=(rl+rh)/2;
   cs=cs.map(z=>{const ce=(z.lo+z.hi)/2,d=L?Math.max(0,px-ce):Math.max(0,ce-px),conf=zs.filter(q=>q!==z&&q.d==dir&&q.fresh&&q.hi>z.lo&&q.lo<z.hi).length;return{z,ce,d,conf}})
-    .filter(c=>c.d<=2.5*A).sort((a,b)=>b.conf-a.conf||a.d-b.d);
+    .filter(c=>c.d<=2.5*A&&(c.z.hi-c.z.lo)<=2.2*A&&(L?c.ce<=eq:c.ce>=eq)).sort((a,b)=>b.conf-a.conf||a.d-b.d);
   if(!cs.length)return null;
   const {z,ce,conf}=cs[0];
   let entry=ce,st='pending';
   if(L?px<=ce:px>=ce){entry=px;st='active'}
-  let sl=L?z.lo-0.15*A:z.hi+0.15*A,risk=Math.abs(entry-sl);
-  if(risk<0.35*A){risk=0.35*A;sl=L?entry-risk:entry+risk}
+  /* SL beyond the zone; if the leg origin (where the shift started) is close, put it just beyond that: structural invalidation */
+  const orgP=L?K[org].l:K[org].h,far=L?orgP-0.2*A:orgP+0.2*A;
+  let sl=L?z.lo-0.4*A:z.hi+0.4*A;
+  if(Math.abs(entry-far)<=2.5*A&&(L?far<sl:far>sl))sl=far;
+  let risk=Math.abs(entry-sl);
+  if(risk<0.9*A){risk=0.9*A;sl=L?entry-risk:entry+risk}
+  if(risk>3*A)return null;
   const pr=piv.filter(p=>L?(p.t=='H'&&p.p>entry):(p.t=='L'&&p.p<entry)).map(p=>p.p).sort((a,b)=>L?a-b:b-a);
   let tp=null,liq=false;
-  for(const p of pr){const t=L?p-0.05*A:p+0.05*A,dd=Math.abs(t-entry);if(dd/risk>=o.rr&&dd<=5*A){tp=t;liq=true;break}}
-  if(tp==null)tp=L?entry+o.rr*risk:entry-o.rr*risk;
+  for(const p of pr){const t=L?p-0.05*A:p+0.05*A,dd=Math.abs(t-entry);if(dd/risk>=o.rr&&dd<=8*A){tp=t;liq=true;break}}
+  if(tp==null)tp=L?entry+Math.max(o.rr,1.5)*risk:entry-Math.max(o.rr,1.5)*risk;
   const rr=Math.abs(tp-entry)/risk;
-  let rl=Infinity,rh=-Infinity;for(let i=org;i<n;i++){rl=Math.min(rl,K[i].l);rh=Math.max(rh,K[i].h)}
-  const eq=(rl+rh)/2,disc=L?ce<=eq:ce>=eq;
+  const deep=L?ce<=rh-0.618*(rh-rl):ce>=rl+0.618*(rh-rl);
   const swp=sw.some(s=>s.d==dir&&s.i>=org-10&&s.i<=first.i),imp=run.some(e=>e.imp),kinds=run.map(e=>e.k).join(' → ');
   const ch=[
     {ok:hb==dir,y:'Higher timeframe bias agrees',n:'Higher timeframe bias disagrees (counter-trend scalp)'},
     {ok:true,y:'Structure shift: '+kinds,n:''},
-    {ok:true,y:'Entry on a fresh '+z.kind+' (not yet closed through)',n:''},
+    {ok:true,y:'Entry on a fresh '+z.kind+' in '+(L?'discount':'premium')+' (not yet closed through)',n:''},
     {ok:conf>0,y:'Confluence: '+z.kind+' overlaps another zone',n:'Single zone, no overlap'},
-    {ok:disc,y:L?'Entry is in discount (below 50% of the range)':'Entry is in premium (above 50% of the range)',n:L?'Entry is above 50% of the range':'Entry is below 50% of the range'},
+    {ok:deep,y:'Entry in the optimal zone (62%+ retracement of the leg)',n:'Shallow retracement (less than 62% of the leg)'},
     {ok:swp,y:'Liquidity sweep before the shift',n:'No liquidity sweep before the shift'},
     {ok:imp,y:'Displacement: strong impulse (1 ATR or more)',n:'Weak displacement'},
     {ok:liq,y:'TP1 sits at real liquidity (swing '+(L?'high':'low')+')',n:'No swing target in range: TP1 set by R:R'}];
@@ -908,21 +916,22 @@ function smcRun(){
   const px=S.px||SM.K[SM.K.length-1].c,ht=$('sm_ht').checked;
   const cs=[smcCand(R,1,o,px,HR.tr),smcCand(R,-1,o,px,HR.tr)].filter(c=>c&&(!ht||c.checks[0].ok)).sort((a,b)=>b.score-a.score||Math.abs(a.entry-px)-Math.abs(b.entry-px));
   SM.best=cs[0]||null;
-  const cur=SIG.cur[k];
+  const key=k+'|'+SM.iv,cur=SIG.cur[key];
   if(cur&&cur.st=='pending'&&R.tr!=cur.side){smcEnd(cur,'expired')}
-  const live=SIG.cur[k]&&(SIG.cur[k].st=='pending'||SIG.cur[k].st=='active');
+  const live=SIG.cur[key]&&(SIG.cur[key].st=='pending'||SIG.cur[key].st=='active');
   const b=SM.best&&SM.best.score>=SM.min?SM.best:null;
   if(!live&&b){
     const g={id:Date.now(),k,iv:SM.iv,side:b.side,entry:b.entry,sl:b.sl,tp:b.tp,rr:b.rr,score:b.score,grade:b.grade,checks:b.checks,zk:b.zk,zlo:b.zlo,zhi:b.zhi,kinds:b.kinds,t:Date.now(),st:b.st,ta:b.st=='active'?Date.now():0};
-    SIG.cur[k]=g;SIG.used[b.zkey]=Date.now();
+    SIG.cur[key]=g;SIG.used[b.zkey]=Date.now();
     for(const q in SIG.used)if(Date.now()-SIG.used[q]>864e5)delete SIG.used[q];
     sigSave();ev('SMC_SIGNAL',k,b.side>0?'BUY':'SELL',g.entry,g.sl,g.tp);
-    smcNote(`${k} ${b.side>0?'BUY':'SELL'} ${b.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${b.grade})`);
+    if($('sm_ai').checked)smcAi(g,R,px,b);else{g.ai={v:'off'};smcNote(`${k} ${b.side>0?'BUY':'SELL'} ${b.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${b.grade})`)}
   }
 }
 function smcTrack(){
   if(!S||!S.px||Date.now()-S.lm>15000)return;
-  const g=SIG.cur[S.k];if(!g||(g.st!='pending'&&g.st!='active'))return;
+  for(const g of Object.values(SIG.cur))if(g.k==S.k&&(g.st=='pending'||g.st=='active'))smcTrack1(g)}
+function smcTrack1(g){
   const px=S.px,L=g.side>0;
   if(g.st=='pending'){
     if(L?px>=g.tp:px<=g.tp){smcEnd(g,'missed');return}
@@ -933,17 +942,35 @@ function smcTrack(){
     else if(L?px<=g.sl:px>=g.sl)smcEnd(g,'sl');
   }
 }
+async function smcAi(g,R,px,b){
+  g.ai={v:'checking'};
+  try{
+    const K=R.K,n=K.length,L=g.side>0,rows=K.slice(-18).map(c=>[c.o,c.h,c.l,c.c].map(v=>+v.toFixed(2)).join('/')).join(' | ');
+    const evs=R.ev.slice(-5).map(e=>`${e.k} ${e.d>0?'up':'down'} at ${f2(e.lvl)}, ${n-1-e.i} candles ago`).join('; ');
+    const sys='You are a strict SMC/ICT scalping reviewer. You judge ONLY whether a proposed scalp is logical: entry on a valid point of interest, stop loss beyond the invalidation, TP1 at real liquidity, sensible risk:reward, direction consistent with structure. You never tell the trader to wait and never change the levels. Reply with JSON only: {"verdict":"LOGICAL" or "NOT_LOGICAL","reason":"one short sentence in Arabic"}';
+    const msg=`Symbol ${g.k}, timeframe ${g.iv}. Side ${L?'BUY':'SELL'}. Current price ${f2(px)}. ATR ${f2(R.A)}. Entry ${f2(g.entry)} (${g.st=='active'?'market, price is already in the zone':'limit'}). Stop ${f2(g.sl)}. TP1 ${f2(g.tp)}. R:R ${g.rr.toFixed(2)}. Zone: ${g.zk} ${f2(g.zlo)}-${f2(g.zhi)}. Structure shifts in the current leg: ${g.kinds}. Higher timeframe bias: ${SM.hb>0?'bullish':SM.hb<0?'bearish':'neutral'}. Recent breaks: ${evs}. Checks passed: ${g.checks.filter(c=>c.ok).map(c=>c.y).join('; ')}. Checks failed: ${g.checks.filter(c=>!c.ok).map(c=>c.n).join('; ')||'none'}. Last 18 closed candles (open/high/low/close, oldest first): ${rows}.`;
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),25000);
+    const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,body:JSON.stringify({model:'openai',temperature:0.2,messages:[{role:'system',content:sys},{role:'user',content:msg}]})});
+    clearTimeout(to);
+    const j=await r.json(),t=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+    const o=JSON.parse(t.match(/\{[\s\S]*\}/)[0]),ok=/^logical$/i.test(String(o.verdict).trim());
+    g.ai={v:ok?'ok':'no',why:String(o.reason||'').slice(0,240)};
+    if(!ok&&(g.st=='pending'||g.st=='active')){SM.rej={k:g.k,side:L?'BUY':'SELL',why:g.ai.why};smcEnd(g,'rejected')}
+    else if(ok)smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade}, AI: logical)`);
+  }catch(e){g.ai={v:'na'};smcNote(`${g.k} ${g.side>0?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade})`)}
+  sigSave();
+}
 function smcDemo(g){
   const a=acct(),risk=a.eq*(+$('sm_rk').value||1)/100,q=risk/Math.abs(g.entry-g.sl);
   $('pa-q').value=+(q/sizeU()).toFixed(6);$('pa-um').value='P';$('pa-um').onchange();
   $('pa-sl').value=g.sl;$('pa-tp').value=g.tp;paOpen(g.side);
   SM.msg=$('pa-ms').textContent;
 }
-const STX={pending:'LIMIT ORDER',active:'IN PROGRESS',tp:'TP1 HIT',sl:'STOP LOSS HIT',expired:'EXPIRED (not filled)',missed:'MISSED (TP reached before entry)',discarded:'DISCARDED'};
+const STX={rejected:'REJECTED BY AI REVIEW',pending:'LIMIT ORDER',active:'IN PROGRESS',tp:'TP1 HIT',sl:'STOP LOSS HIT',expired:'EXPIRED (not filled)',missed:'MISSED (TP reached before entry)',discarded:'DISCARDED'};
 function smcCard(){
   const el=$('sm_card');
   if(!SM.R||SM.k!=S.k){el.innerHTML=SM.err?`<div class="r">Could not load candles: ${SM.err}</div>`:'<div class="note">Loading candles and scanning market structure...</div>';return}
-  const R=SM.R,g=SIG.cur[S.k],px=S.px,tn=v=>v>0?'bullish':v<0?'bearish':'neutral';
+  const R=SM.R,g=SIG.cur[sk()],px=S.px,tn=v=>v>0?'bullish':v<0?'bearish':'neutral';
   const le=R.ev[R.ev.length-1],fr=R.zs.filter(z=>z.fresh).length;
   let h=`<div class="note" style="margin:0 0 8px">${S.k} · ${SM.iv} structure <b>${tn(R.tr)}</b> · higher timeframe <b>${tn(SM.hb)}</b> · last break: ${le?le.k+' '+(le.d>0?'up':'down')+' '+(R.n-1-le.i)+' candles ago':'none'} · fresh zones: ${fr} · min checks: ${SM.min}/8</div>`;
   if(g){
@@ -954,7 +981,8 @@ function smcCard(){
     else if(g.st=='active'){const r=px?(L?px-g.entry:g.entry-px)/rd:0;sub=`Entry filled ${new Date(g.ta).toISOString().substr(11,8)} UTC · now <b class="${r>=0?'g':'r'}">${r>=0?'+':''}${r.toFixed(2)}R</b>. Tracked only while this page is open.`}
     else if(g.st=='tp')sub=`Result +${g.rr.toFixed(2)}R`;else if(g.st=='sl')sub='Result -1R';
     h+=`<div class="sg"><div class="sgh"><div><span class="sgs">${S.k}</span> <span class="note">${g.iv} · ${g.zk} · ${new Date(g.t).toISOString().substr(11,8)} UTC · fixed levels</span></div><div><span class="pill ${L?'g':'r'}">${L?'BUY':'SELL'}</span> <span class="pill gr${g.grade[0]}">Grade ${g.grade}</span></div></div>
-    <div class="sgst ${g.st=='tp'?'g':g.st=='sl'?'r':'sp'}"><b>${STX[g.st]||g.st}</b><br>${sub}</div>
+    <div class="sgst ${g.st=='tp'?'g':g.st=='sl'||g.st=='rejected'?'r':'sp'}"><b>${STX[g.st]||g.st}</b><br>${sub}</div>
+    ${g.ai&&g.ai.v!='off'?`<div class="sgst ${g.ai.v=='ok'?'g':g.ai.v=='no'?'r':'sp'}" dir="auto"><b>AI review: ${g.ai.v=='ok'?'logical trade':g.ai.v=='no'?'not logical':g.ai.v=='checking'?'checking...':'unavailable (rule-based signal shown as is)'}</b>${g.ai.why?'<br>'+g.ai.why:''}</div>`:''}
     <table><tr><td>Entry</td><td style="text-align:right"><b>${f2(g.entry)}</b> <span class="note">${g.zk} ${f2(g.zlo)} - ${f2(g.zhi)}</span></td></tr>
     <tr><td>Stop loss</td><td style="text-align:right" class="r"><b>${f2(g.sl)}</b></td></tr>
     <tr><td>TP1 (only target)</td><td style="text-align:right" class="g"><b>${f2(g.tp)}</b> <span class="note">${g.rr.toFixed(2)}R</span></td></tr>
@@ -964,6 +992,7 @@ function smcCard(){
   }else{
     const b=SM.best;
     h+=`<div class="sg"><div class="sgst sp"><b>Scanning</b><br>No setup with ${SM.min}+ checks right now. The scanner keeps watching every few seconds and raises a signal with fixed levels the moment one qualifies.</div>`;
+    if(SM.rej)h+=`<div class="note r" dir="auto">Last candidate rejected by the AI review (${SM.rej.k} ${SM.rej.side}): ${SM.rej.why}</div>`;
     if(b)h+=`<div class="note">Closest candidate (below your minimum, not a trade): <b>${b.side>0?'BUY':'SELL'}</b> ${b.zk} · ${b.score}/8 checks · entry ${f2(b.entry)} · SL ${f2(b.sl)} · TP1 ${f2(b.tp)}</div><div class="chk">${b.checks.map(c=>`<div class="${c.ok?'ok':'no'}">${c.ok?'✓ '+c.y:'✗ '+c.n}</div>`).join('')}</div>`;
     h+='</div>';
   }
@@ -977,7 +1006,7 @@ function smcHist(){
 function smcDraw(){
   const cv=$('sm_cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height,R=SM.R;x.clearRect(0,0,W,H);
   if(!R||SM.k!=S.k)return;
-  const kk=W/(cv.clientWidth||W),N=90,K=R.K,s0=Math.max(0,K.length-N),V=K.slice(s0),g=SIG.cur[S.k],live=g&&(g.st=='pending'||g.st=='active');
+  const kk=W/(cv.clientWidth||W),N=90,K=R.K,s0=Math.max(0,K.length-N),V=K.slice(s0),g=SIG.cur[sk()],live=g&&(g.st=='pending'||g.st=='active');
   const lv=live?[g.entry,g.sl,g.tp]:[];
   let hi=Math.max(...V.map(c=>c.h),...lv),lo=Math.min(...V.map(c=>c.l),...lv);
   if(S.px){hi=Math.max(hi,S.px);lo=Math.min(lo,S.px)}
@@ -1008,11 +1037,11 @@ function smcRender(){try{smcTrack();smcCard();smcHist();if(SMC_N++%2==0)smcDraw(
     try{const v=localStorage.getItem('of_'+id);if(v!=null)$(id).value=v}catch(_){}
     $(id).onchange=()=>{try{localStorage.setItem('of_'+id,$(id).value)}catch(_){}id=='sm_tf'?smcReset():smcRun()}});
   $('sm_ht').onchange=smcRun;$('sm_rf').onclick=()=>smcLoad(true);
-  $('sm_card').onclick=e=>{const a=e.target.dataset.a;if(!a||!S)return;const g=SIG.cur[S.k];if(!g)return;SM.msg='';
+  $('sm_card').onclick=e=>{const a=e.target.dataset.a;if(!a||!S)return;const g=SIG.cur[sk()];if(!g)return;SM.msg='';
     if(a=='demo')smcDemo(g);
     else if(a=='al'){AL.push({k:g.k,p:g.entry,dir:g.entry>S.px?'u':'d'});saveAl();showAl();try{Notification.requestPermission()}catch(_){}SM.msg='Alert added.'}
     else if(a=='dc'){g.st='discarded';sigSave()}
-    else if(a=='nw'){delete SIG.cur[S.k];sigSave()}
+    else if(a=='nw'){delete SIG.cur[sk()];sigSave()}
     smcCard()};
 })();
 
