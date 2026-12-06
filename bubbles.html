@@ -135,6 +135,8 @@ button.eye.off{color:#5d708f}
 .tpt{background:#0a111d;border:1px solid var(--ln);border-radius:10px;overflow:hidden}
 .plr{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid var(--ln)}.plr:last-child{border:0}
 .pls{font-size:17px;font-weight:600;display:flex;flex-direction:column;align-items:flex-end}.pls small{font-size:10px;font-weight:400;color:var(--mu)}
+
+.aib{background:#0a111d;border:1px solid var(--ln);border-left:3px solid var(--au);border-radius:8px;padding:9px 12px;margin:8px 0;font-size:13px}
 </style>
 </head>
 <body>
@@ -178,9 +180,9 @@ button.eye.off{color:#5d708f}
   <canvas id="in-pc"></canvas><canvas id="in-rs"></canvas><canvas id="in-st"></canvas><canvas id="in-mo"></canvas>
   <div class="d" style="overflow:auto;margin-top:8px"><table id="in-scn"></table></div>
   <div class="note">Same indicators and settings as MetaTrader 5 (RSI, Stochastic, two Moving Averages that can be applied to RSI or price, Momentum). The eye button shows the indicator and also counts it in the verdict. On top of that, the verdict adds <b>live order flow</b>: the real aggressive buy and sell volume from the exchanges selected at the top (the footprint), which MT5 does not have. Candles come from the exchange feed of the selected symbol and refresh every 20 seconds. This is a reading of momentum and pressure, not a price forecast or financial advice.</div></section>
-<section class="wide" id="tp"><div class="hdr"><h2>Trade plan · candles + footprint + whales</h2><div class="btns"><label class="fld" style="flex-direction:row;align-items:center;gap:6px">Risk %<input id="tp-rk" type="number" step="0.1" min="0.1" style="width:72px"></label><label class="fld" style="flex-direction:row;align-items:center;gap:6px">Min R:R (TP2)<input id="tp-rr" type="number" step="0.1" min="1" style="width:72px"></label><button id="tp-lk" type="button">Lock plan</button><button id="tp-rc" type="button">Recalculate</button></div></div>
-  <div id="tp-b" class="d"></div>
-  <div class="note">How the plan is built: direction comes from the indicator verdict above (RSI, Stochastic, MAs, Momentum + live order flow). The entry is placed at a real level near price: swing highs/lows of the candles, the footprint session POC and value area, and the average price of the recent large trades (whales, last 60 min since the page opened). The stop goes beyond the nearest swing (or 1×ATR), and the targets are the next opposite levels, at least 1R, 1.6R and 2.4R away. If the conditions are not met the plan says WAIT or NO TRADE instead of forcing an entry. It is a rules-based model: it has not been back-tested, so its win rate is unknown. Educational analysis, not financial advice. Test it on the demo account first. After TP1 or any target is hit, the stop of the remaining parts moves to the entry (breakeven).</div></section>
+<section class="wide" id="tp"><div class="hdr"><h2>Trade plan · candles + footprint + whales</h2><div class="btns"><label class="fld" style="flex-direction:row;align-items:center;gap:6px">Risk %<input id="tp-rk" type="number" step="0.1" min="0.1" style="width:72px"></label><label class="fld" style="flex-direction:row;align-items:center;gap:6px">Min R:R (TP2)<input id="tp-rr" type="number" step="0.1" min="1" style="width:72px"></label><label class="fld" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="tp-aa">Auto AI review</label><button id="tp-rc" type="button" title="Run the check again on the last closed candles">Check now</button></div></div>
+  <div id="tp-b" class="d"></div><div id="tp-h" class="d"></div>
+  <div class="note">How it works: a plan is created only when the indicators give the same clear direction on two <b>closed</b> candles, and the entry sits on a real level (candle swings, footprint POC and value area, whale average price) with a valid stop and at least the minimum reward to risk. A plan that is created is then <b>fixed</b>: its entry, stop and targets never change. It ends only when the stop or targets are hit, or it is cancelled (stop level broken before the entry, price ran 1.5 ATR away, signal reversed on two candles, or it expired after 8 candles without a fill). Every finished plan is saved in the record, so you can measure the real hit rate before trusting it. It is a rules-based model, not a forecast, and not financial advice. Test it on the demo account first.</div></section>
   <section><h2>Footprint (selected exchanges combined) <button id="fpc" type="button"></button></h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
   <section><h2>Options Flow (Deribit)</h2><div id="osum"></div>
@@ -906,26 +908,67 @@ $('in-sc').onclick=async()=>{if(!S)return;const k=S.k,rows=[];$('in-scn').innerH
   const all=cnt?tot/cnt:0,[al,ac]=scLab(all);
   $('in-scn').innerHTML=`<tr><th>Timeframe (${k})</th><th>Indicator votes</th><th>Verdict</th></tr>`+body+(cnt?`<tr><td><b>All</b></td><td class="sp">average of the timeframes above (without live order flow)</td><td class="${ac}"><b>${al}</b> (${(all*100).toFixed(0)})</td></tr>`:'')};
 indFill();
-/* ---- Trade plan engine ---- */
+/* ---- Free AI reviewer (no key): Pollinations classic text API ---- */
+const AIURL='https://text.pollinations.ai/openai',AIMU='https://text.pollinations.ai/models';
+let AIM=null,AIB=false,AION=(()=>{try{return localStorage.getItem('of_ai')!='0'}catch(_){return true}})();
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const AISYS=`You are a senior price-action and order-flow trader reviewing a trade plan that was computed by software. You know: market structure (HH/HL, LH/LL, break of structure, change of character), supply and demand zones and order blocks (the last opposite candle before an impulsive move), liquidity (equal highs/lows, swing points, stop runs and sweeps), fair value gaps, candlestick patterns (engulfing, pin bar/hammer/shooting star, doji, inside bar, wick rejection), volume and delta (footprint imbalance, absorption, POC and value area), large-trade/whale and institutional behaviour, and risk management.
+Rules: use ONLY the numbers given, never invent prices and never change the plan's entry, stop or targets. You may say a level looks weak or strong and what to wait for. If the data is not enough for a point, say so. Do not predict the future as a fact.
+Reply in Arabic (keep tickers, prices and indicator names in Latin letters). The first line must be exactly one word: APPROVE, CAUTION or REJECT. Then at most 6 short lines, each starting with "-": market structure, quality of the entry zone, candle patterns seen in the last candles, order flow and whales, the main risk, and what to wait for before entering. Keep it short and practical.`;
+function aiFlow(){if(!S)return'';const ks=Object.keys(S.can).map(Number).sort((a,b)=>b-a).slice(0,3);if(!ks.length)return'no footprint data';
+  return ks.map(k=>{let b=0,a=0;for(const l in S.can[k]){b+=S.can[k][l][0];a+=S.can[k][l][1]}return `candle ${new Date(k*1000).toISOString().substr(11,5)}: sell ${b.toFixed(1)} buy ${a.toFixed(1)} delta ${(a-b).toFixed(1)}`}).join('; ')}
+function aiPrompt(p){
+  const cd=IND.cd||[],c=cd.slice(-26,-1).map(x=>[x.o,x.h,x.l,x.c].map(v=>+(+v).toFixed(v>=1000?1:v>=1?2:5)).join(' ')),wh=whaleLv(),P=S&&IND.k==S.k?prof():null;
+  const f=v=>+v.toFixed(v>=1000?1:v>=1?2:5);
+  return `Symbol ${p.k}, timeframe ${p.tf}, ATR(14) ${f(p.atr)}, current price ${f(p.price)}.
+PLAN: ${p.s>0?'BUY':'SELL'} | entry ${f(p.entry)} (${p.mode=='now'?'at the zone now':'limit'}; zone sources: ${p.zone.join(' + ')}) | stop ${f(p.sl)} (${p.slSrc}) | TP1 ${f(p.T[0].p)} (${p.T[0].r.toFixed(2)}R, ${p.T[0].src}) | TP2 ${f(p.T[1].p)} (${p.T[1].r.toFixed(2)}R, ${p.T[1].src}) | TP3 ${f(p.T[2].p)} (${p.T[2].r.toFixed(2)}R, ${p.T[2].src}).
+CHECKS: ${p.chk.map(x=>(x.ok===null?'? ':x.ok?'PASS ':'FAIL ')+x.n).join('; ')}.
+INDICATORS (closed candles): ${(p.V||[]).map(x=>`${x.v>0?'UP':x.v<0?'DOWN':'NEUTRAL'} ${x.n} ${x.x}`).join('; ')}.
+FOOTPRINT (live, aggressive volume): ${aiFlow()}.${P?` Session profile: POC ${f(P.poc*S.tick)}, value area ${f(P.val*S.tick)} to ${f(P.vah*S.tick)}.`:''}
+WHALES (large trades, last 60 min): ${wh?`buys $${Math.round(wh.buyUsd)}${wh.buyP?' avg '+f(wh.buyP):''}, sells $${Math.round(wh.sellUsd)}${wh.sellP?' avg '+f(wh.sellP):''}`:'none seen'}.
+LAST ${c.length} CLOSED CANDLES (open high low close, oldest first):
+${c.join('\n')}`}
+async function aiFetch(u,o,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);try{return await fetch(u,Object.assign({signal:ac.signal},o))}finally{clearTimeout(t)}}
+async function aiModel(){if(AIM)return AIM;try{const r=await aiFetch(AIMU,{},8000),j=await r.json(),a=Array.isArray(j)?j:(j.data||[]),f=a[0];AIM=typeof f=='string'?f:(f&&(f.name||f.id))||'openai'}catch(_){AIM='openai'}return AIM}
+async function aiReview(p){if(AIB||!p)return;AIB=true;p.ai={st:'run',t:Date.now()};aiDraw();
+  try{const m=await aiModel(),r=await aiFetch(AIURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m,messages:[{role:'system',content:AISYS},{role:'user',content:aiPrompt(p)}],temperature:0.3,max_tokens:600})},40000);
+    if(r.status==429)throw new Error('The free service is rate-limited right now. Wait a minute and press the button again.');
+    if(!r.ok)throw new Error('The free AI service answered with an error ('+r.status+').');
+    const j=await r.json();let tx=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!tx||typeof tx!='string')throw new Error('The AI returned an empty answer.');
+    tx=tx.replace(/<think>[\s\S]*?<\/think>/gi,'').trim();const mv=tx.match(/\b(APPROVE|CAUTION|REJECT)\b/i);
+    p.ai={st:'ok',t:Date.now(),v:mv?mv[1].toUpperCase():'',txt:tx.replace(/^[\s*#>:.\-]*(APPROVE|CAUTION|REJECT)\b[\s*:.]*/i,'').trim()}}
+  catch(e){p.ai={st:'err',t:Date.now(),txt:e.name=='AbortError'?'The free AI service did not answer in time.':(e instanceof TypeError?'Could not reach the free AI service (network, blocked, or the service changed).':e.message)}}
+  AIB=false;plSave();aiDraw()}
+function aiDraw(){const el=$('tp-ai');if(!el)return;const p=curPlan(),a=p&&p.ai;
+  const foot='<div class="sp" style="font-size:10px;margin-top:4px">Free AI with no key (Pollinations, a small model). It only reviews this plan and never changes its levels, and it can be wrong. The plan data and recent candles are sent to that third-party service.</div>';
+  if(!a){el.innerHTML=`<b>AI review</b><div class="sp">${AION?'Starts automatically for each new plan.':'Auto review is off.'} Press the button to run it now.</div>`+foot;return}
+  if(a.st=='run'){el.innerHTML='<b>AI review</b><div class="sp">The AI is reading the plan…</div>'+foot;return}
+  if(a.st=='err'){el.innerHTML=`<b>AI review</b><div class="r">${esc(a.txt)}</div>`+foot;return}
+  const c=a.v=='APPROVE'?'g':a.v=='REJECT'?'r':'sp';
+  el.innerHTML=`<b>AI review ${a.v?`· <span class="${c}">${a.v}</span>`:''}</b><div style="white-space:pre-wrap;margin-top:4px;line-height:1.55">${esc(a.txt)}</div><div class="sp" style="font-size:10px">${new Date(a.t).toISOString().substr(11,8)} UTC</div>`+foot}
+/* ---- Trade plan engine: confirmed on closed candles, then fixed until it ends ---- */
+const TFMS={'1m':6e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'4h':144e5,'1d':864e5};
 let TPR=(()=>{try{const a=JSON.parse(localStorage.getItem('of_tp'));if(a&&a.risk>0&&a.rr>=1)return a}catch(_){}return{risk:1,rr:1.5}})();
-let PLAN=null,PLK=false,PT=0,PGRP=Math.floor(Date.now()/1000);
+let PLS=(()=>{try{const a=JSON.parse(localStorage.getItem('of_pl'));return a&&typeof a=='object'&&!Array.isArray(a)?a:{}}catch(_){return{}}})();
+let PH=(()=>{try{const a=JSON.parse(localStorage.getItem('of_ph'));return Array.isArray(a)?a:[]}catch(_){return[]}})();
+let PW=null,PCK={},PDR=0,PSG='',PGRP=Math.floor(Date.now()/1000);
+const plSave=()=>{try{localStorage.setItem('of_pl',JSON.stringify(PLS));localStorage.setItem('of_ph',JSON.stringify(PH.slice(0,60)))}catch(_){}};
+const curPlan=()=>PLS[IND.k]||null;
 function atrA(cd,n){if(cd.length<n+2)return null;const tr=i=>Math.max(cd[i].h-cd[i].l,Math.abs(cd[i].h-cd[i-1].c),Math.abs(cd[i].l-cd[i-1].c));let a=0;for(let i=1;i<=n;i++)a+=tr(i);a/=n;for(let i=n+1;i<cd.length;i++)a=(a*(n-1)+tr(i))/n;return a}
 function pivA(cd,L,span){const hi=[],lo=[];for(let i=Math.max(L,cd.length-span);i<cd.length-L;i++){let H=true,W=true;for(let j=i-L;j<=i+L;j++){if(j==i)continue;if(j<i?cd[j].h>=cd[i].h:cd[j].h>cd[i].h)H=false;if(j<i?cd[j].l<=cd[i].l:cd[j].l<cd[i].l)W=false}if(H)hi.push({p:cd[i].h});if(W)lo.push({p:cd[i].l})}return{hi,lo}}
 function whaleLv(){if(!S||IND.k!=S.k)return null;const now=Date.now(),b=S.blocks.filter(x=>now-x.ts<=36e5);if(!b.length)return null;let bu=0,bq=0,se=0,sq=0;b.forEach(x=>{if(x.buy){bu+=x.usd;bq+=x.p*x.usd}else{se+=x.usd;sq+=x.p*x.usd}});return{buyUsd:bu,sellUsd:se,buyP:bu?bq/bu:null,sellP:se?sq/se:null,n:b.length}}
-function indScore(){if(!IND.cd||!IND.R)return null;const V=indVotes(IND.R,INP),fl=flowVote();if(fl)V.push(fl);if(!V.length)return null;return{V,fl,sc:V.reduce((s,x)=>s+x.v,0)/V.length}}
-function planBuild(){
-  const sc=indScore();if(!sc||!IND.cd)return null;const cd=IND.cd,atr=atrA(cd,14);if(!atr)return null;
-  const same=S&&IND.k==S.k,live=same&&S.px&&Date.now()-S.lm<15000,price=live?S.px:cd[cd.length-1].c;
-  const out={k:IND.k,tf:IND.tf,price,atr,sc:sc.sc,V:sc.V,t:Date.now(),live};
-  const s=sc.sc>=0.4?1:sc.sc<=-0.4?-1:0;out.s=s;if(!s)return out;
-  const pv=pivA(cd,3,160),wh=whaleLv(),P=same?prof():null,pr=P&&Object.keys(P.p).length>=5?{poc:P.poc*S.tick,vah:P.vah*S.tick,val:P.val*S.tick}:null;
+function planBuild(cdc,R0,V0,s){
+  const atr=atrA(cdc,14);if(!atr)return null;
+  const same=S&&IND.k==S.k,live=same&&S.px&&Date.now()-S.lm<15000,price=live?S.px:cdc[cdc.length-1].c;
+  const out={k:IND.k,tf:IND.tf,s,price,atr,t:Date.now(),V:V0,st:'wait',stage:0,exp:Date.now()+8*(TFMS[IND.tf]||9e5)};
+  const pv=pivA(cdc,3,160),wh=whaleLv(),P=same?prof():null,pr=P&&Object.keys(P.p).length>=5?{poc:P.poc*S.tick,vah:P.vah*S.tick,val:P.val*S.tick}:null;
   const ent=[],tgt=[];
   (s>0?pv.lo:pv.hi).forEach(x=>ent.push({p:x.p,w:1,src:'swing '+(s>0?'low':'high')}));
   (s>0?pv.hi:pv.lo).forEach(x=>tgt.push({p:x.p,src:'swing '+(s>0?'high':'low')}));
   if(pr){ent.push({p:pr.poc,w:2,src:'POC'});ent.push({p:s>0?pr.val:pr.vah,w:1.5,src:s>0?'value-area low':'value-area high'});tgt.push({p:pr.poc,src:'POC'});tgt.push({p:s>0?pr.vah:pr.val,src:s>0?'value-area high':'value-area low'})}
   if(wh){const mine=s>0?wh.buyP:wh.sellP,opp=s>0?wh.sellP:wh.buyP;if(mine)ent.push({p:mine,w:2,src:'whales '+(s>0?'buying':'selling')});if(opp)tgt.push({p:opp,src:'whales '+(s>0?'selling':'buying')})}
-  const near=ent.filter(c=>{const d=s*(price-c.p);return d>=-0.1*atr&&d<=1.5*atr});
-  if(!near.length){out.err='No support or resistance level close to the price, so an entry would be in the middle of nowhere. Wait for price to approach a level.';return out}
+  const near=ent.filter(c=>{const d=s*(price-c.p);return d>=-0.1*atr&&d<=1.2*atr});
+  if(!near.length){out.err='No support or resistance level within 1.2 ATR of the price, so an entry would be in the middle of nowhere. Waiting for price to approach a level.';return out}
   near.forEach(c=>{const g=near.filter(o=>Math.abs(o.p-c.p)<=0.3*atr);c.conf=g.reduce((a,o)=>a+o.w,0);c.srcs=[...new Set(g.map(o=>o.src))]});
   near.sort((a,b)=>b.conf-a.conf||Math.abs(price-a.p)-Math.abs(price-b.p));const c=near[0],d=s*(price-c.p);
   out.mode=d<=0.25*atr?'now':'limit';const entry=out.mode=='now'?price:c.p;out.entry=entry;out.zone=c.srcs;out.nconf=c.srcs.length;
@@ -937,9 +980,9 @@ function planBuild(){
     let p,src;if(cand){p=cand.p;src=cand.src}else{p=entry+s*risk*mins[i];if(s*(p-lastP)<=0.2*atr)p=lastP+s*0.3*atr;src='R multiple'}
     T.push({p,r:s*(p-entry)/risk,src});lastP=p}
   out.T=T;
-  const rsi=IND.R?lastV(IND.R.rs):null,fl=sc.fl,net=wh?wh.buyUsd-wh.sellUsd:null;
+  const rsi=lastV(R0.rs),fl=flowVote(),net=wh?wh.buyUsd-wh.sellUsd:null;
   const chk=[
-    {n:'Indicators and order flow agree on the direction',ok:true,m:1},
+    {n:'Indicators agree on the direction on 2 closed candles',ok:true,m:1},
     {n:'Entry sits on a real level (not in mid-air)',ok:true,m:1},
     {n:'Entry level is confirmed by 2+ different sources',ok:out.nconf>=2},
     {n:'Stop is beyond market structure',ok:slSrc!='1×ATR'},
@@ -950,45 +993,94 @@ function planBuild(){
   out.chk=chk;const kn=chk.filter(x=>x.ok!==null),pass=kn.filter(x=>x.ok).length;out.score=pass/kn.length;out.pass=pass;out.known=kn.length;
   out.ok=chk.filter(x=>x.m).every(x=>x.ok);out.grade=!out.ok?'—':out.score>=0.8?'A':out.score>=0.6?'B':'C';
   const C=CF(),bal=PA.bal,rd=bal*TPR.risk/100;let qt=rd/risk;const cs=C.cs[IND.k]||1,step=C.unit=='lots'?0.01*cs:IND.k=='BTC'||IND.k=='PAXG'?0.001:0.01;
-  let qp=Math.floor(qt/3/step+1e-9)*step;out.minq=qp<=0;if(qp<=0)qp=step;out.qp=+qp.toFixed(6);out.qt=+(qp*3).toFixed(6);out.risk$=out.qt*risk;out.rd=rd;
+  let qp=Math.floor(qt/3/step+1e-9)*step;out.minq=qp<=0;if(qp<=0)qp=step;out.qp=+qp.toFixed(6);out.qt=+(qp*3).toFixed(6);out.risk$=out.qt*risk;
+  if(out.mode=='now'){out.st='live';out.fillT=Date.now();out.parts=[]}
   return out}
 const pf=v=>dcm(v);
-function planDraw(){const el=$('tp-b');
-  if(!PLAN){el.innerHTML='<span class="sp">'+(IND.err||'Waiting for indicator data…')+'</span>';return}
-  const p=PLAN;
-  if(!p.s){el.innerHTML=`<div class="tpc"><div class="tph"><div><div class="tps">${p.k}</div><div class="sp">${p.tf} · price ${pf(p.price)}</div></div><span class="tpb wt">NO TRADE</span></div><p>The signals are mixed (score ${(p.sc*100).toFixed(0)}, a clear direction needs ±40). When the indicators and the order flow do not agree, there is no edge, so no plan is given.</p><div class="vc">${p.V.map(x=>`<div class="vt ${x.v>0?'g':x.v<0?'r':''}"><b>${x.v>0?'▲':x.v<0?'▼':'■'} ${x.n}</b><span>${x.x}</span></div>`).join('')}</div></div>`;return}
-  if(p.err){el.innerHTML=`<div class="tpc"><div class="tph"><div><div class="tps">${p.k}</div><div class="sp">${p.tf} · price ${pf(p.price)}</div></div><span class="tpb ${p.s>0?'bu':'se'}">${p.s>0?'BUY bias':'SELL bias'}</span></div><p>${p.err}</p></div>`;return}
-  const s=p.s,rows=[['Entry'+(p.mode=='now'?' (at the zone now)':' (limit)'),pf(p.entry),'',''],['Stop loss',pf(p.sl),'r',p.slSrc],...p.T.map((t,i)=>['TP'+(i+1),pf(t.p),'g',t.r.toFixed(2)+'R · '+t.src])];
-  const lots=CF().unit=='lots'&&(CF().cs[p.k]||1)>1?` (${+(p.qp/(CF().cs[p.k])).toFixed(3)} lot each)`:'';
-  el.innerHTML=`<div class="tpc"><div class="tph"><div><div class="tps">${p.k}</div><div class="sp">${p.tf} · plan ${new Date(p.t).toISOString().substr(11,8)} UTC${PLK?' · 🔒 locked':''}</div></div><div class="tpr"><span class="tpb ${s>0?'bu':'se'}">${s>0?'BUY':'SELL'}</span><span class="tpg g${p.grade}">${p.ok?'Grade '+p.grade:'Not valid'}</span></div></div>
-   <div id="tp-st" class="tpst"></div>
+function planEnd(p,res,parts,note){const R=parts.reduce((x,y)=>x+y,0)/3;PH.unshift({k:p.k,tf:p.tf,s:p.s,entry:p.entry,sl:p.sl,res,R:+R.toFixed(2),t:Date.now(),note:note||''});delete PLS[p.k];plSave();return true}
+function planTrack(p){
+  if(!S||S.k!=p.k||!S.px||Date.now()-S.lm>15000)return false;
+  const px=S.px,s=p.s,a=p.atr,now=Date.now(),tm=TFMS[p.tf]||9e5;
+  if(p.st=='wait'){
+    if(s*(px-p.sl)<=0)return planEnd(p,'Cancelled',[0,0,0],'price broke the stop level before the entry');
+    if(s*(p.entry-px)>=-0.05*a){p.st='live';p.fillT=now;p.stage=0;p.parts=[];plSave();return true}
+    if(s*(px-p.entry)>1.5*a)return planEnd(p,'Cancelled',[0,0,0],'price ran away without filling (no chasing)');
+    if(now>p.exp)return planEnd(p,'Cancelled',[0,0,0],'expired: price did not come to the entry in time');
+    return false}
+  let ch=false;
+  for(let g=0;g<4;g++){
+    if(p.stage==0){if(s*(px-p.sl)<=0)return planEnd(p,'SL',[-1,-1,-1]);if(s*(px-p.T[0].p)>=0){p.parts=[p.T[0].r];p.stage=1;ch=true;continue}}
+    else if(p.stage==1){if(s*(px-p.T[1].p)>=0){p.parts.push(p.T[1].r);p.stage=2;ch=true;continue}if(s*(px-p.entry)<=0)return planEnd(p,'TP1 + breakeven',[p.parts[0],0,0])}
+    else if(p.stage==2){if(s*(px-p.T[2].p)>=0)return planEnd(p,'TP3 (full)',[p.parts[0],p.parts[1],p.T[2].r]);if(s*(px-p.entry)<=0)return planEnd(p,'TP2 + breakeven',[p.parts[0],p.parts[1],0])}
+    break}
+  if(now-p.fillT>60*tm){const cr=s*(px-p.entry)/p.risk,ps=p.parts.slice();while(ps.length<3)ps.push(cr);return planEnd(p,'Timeout',ps,'closed at the market after 60 candles')}
+  if(ch)plSave();return ch}
+function planCandle(cdc){
+  const R0=indCalc(cdc,INP),R1=indCalc(cdc.slice(0,-1),INP),V0=indVotes(R0,INP),V1=indVotes(R1,INP);
+  const f=V=>V.length?V.reduce((a,x)=>a+x.v,0)/V.length:0,s0=f(V0),s1=f(V1);
+  const dir=s0>=0.4&&s1>=0.4?1:s0<=-0.4&&s1<=-0.4?-1:0;let p=curPlan();
+  if(p&&p.st=='wait'&&dir&&dir==-p.s){planEnd(p,'Cancelled',[0,0,0],'the signal reversed on 2 closed candles');p=null}
+  if(p)return true;
+  PW={t:Date.now(),k:IND.k,tf:IND.tf,V:V0,why:[]};
+  if(!dir){PW.why.push(`Not confirmed: the indicator score on the last two closed candles is ${(s1*100).toFixed(0)} and ${(s0*100).toFixed(0)}. A trade needs the same clear direction (±40) on both.`);return true}
+  const out=planBuild(cdc,R0,V0,dir);
+  if(!out){PW.why.push('Not enough candle data yet.');return true}
+  if(out.err){PW.why.push(out.err);return true}
+  if(!out.ok||out.grade=='C'){PW.why.push(out.ok?'Only grade C: too many checks failed, so it is not worth taking.':'A required check failed.');out.chk.filter(x=>x.ok===false).forEach(x=>PW.why.push('✗ '+x.n));return true}
+  PLS[IND.k]=out;plSave();return true}
+function planTick(){
+  if(!IND.cd||!IND.R||!S)return;
+  let ch=false,p=curPlan();if(p&&planTrack(p))ch=true;
+  const cdc=IND.cd.slice(0,-1),tl=cdc.length?cdc[cdc.length-1].t:0,key=IND.k+IND.tf;
+  if(tl&&PCK[key]!==tl&&cdc.length>=60){PCK[key]=tl;if(planCandle(cdc))ch=true}
+  p=curPlan();if(p&&AION&&!AIB&&(!p.ai||p.ai.st=='run'))aiReview(p);const sig=IND.k+'|'+(p?p.st+p.stage+p.t:'-')+'|'+PH.length+'|'+(PW?PW.t:0)+'|'+(PA.bal|0);
+  if(ch||sig!=PSG)planDraw();else if(Date.now()-PDR>1000){PDR=Date.now();planStatus()}}
+const STN={wait:'WAITING FOR ENTRY',live:'IN PROGRESS'};
+function planDraw(){
+  const p=curPlan(),el=$('tp-b');PSG=IND.k+'|'+(p?p.st+p.stage+p.t:'-')+'|'+PH.length+'|'+(PW?PW.t:0)+'|'+(PA.bal|0);
+  if(!IND.cd){el.innerHTML='<span class="sp">'+(IND.err||'Waiting for indicator data…')+'</span>';histDraw();return}
+  if(!p){const w=PW&&PW.k==IND.k&&PW.tf==IND.tf?PW:null;
+    el.innerHTML=`<div class="tpc"><div class="tph"><div><div class="tps">${IND.k}</div><div class="sp">${IND.tf} · only confirmed setups are shown</div></div><span class="tpb wt">NO CONFIRMED SETUP</span></div><div id="tp-st" class="tpst"></div>${w?w.why.map(x=>`<p style="margin:4px 0">${x}</p>`).join('')+`<div class="vc" style="margin-top:8px">${w.V.map(x=>`<div class="vt ${x.v>0?'g':x.v<0?'r':''}"><b>${x.v>0?'▲':x.v<0?'▼':'■'} ${x.n}</b><span>${x.x}</span></div>`).join('')}</div>`:'<p>Checking the last closed candles…</p>'}<p class="sp" style="margin-top:8px">A plan is created only after the same direction holds on two closed candles. Once created it does not change until it ends (target, stop, cancel or expiry), so it is never replaced while price is still on its way to the entry.</p></div>`;
+    planStatus();histDraw();return}
+  const s=p.s,live=p.st=='live',rows=[['Entry'+(p.mode=='now'?' (at the zone)':' (limit)'),pf(p.entry),'',p.zone.join(' + ')],['Stop loss',pf(p.sl),'r',p.slSrc],...p.T.map((t,i)=>['TP'+(i+1)+(live&&p.stage>i?' ✓':''),pf(t.p),'g',t.r.toFixed(2)+'R · '+t.src])];
+  const C=CF(),lots=C.unit=='lots'&&(C.cs[p.k]||1)>1?` (${+(p.qp/C.cs[p.k]).toFixed(3)} lot each)`:'',canOpen=p.st=='wait'||(live&&p.stage==0);
+  const bd=live?(p.stage?`TP${p.stage} HIT ✓`:STN.live):STN.wait;
+  $('tp-b').innerHTML=`<div class="tpc"><div class="tph"><div><div class="tps">${p.k}</div><div class="sp">${p.tf} · confirmed ${new Date(p.t).toISOString().substr(11,8)} UTC · fixed</div></div><div class="tpr"><span class="tpb ${s>0?'bu':'se'}">${s>0?'BUY':'SELL'}</span><span class="tpg g${p.grade}">Grade ${p.grade}</span></div></div>
+   <div class="tpst"><b class="${live?'g':'sp'}">${bd}</b><div id="tp-st" style="margin-top:3px"></div></div>
    <div class="tpt">${rows.map(r=>`<div class="plr"><span>${r[0]}</span><span class="pls ${r[2]}">${r[1]}<small>${r[3]}</small></span></div>`).join('')}</div>
-   <p class="sp" style="margin:6px 0">Entry zone: ${p.zone.join(' + ')}${p.nconf<2?' (single source, weaker)':''}</p>
-   <div class="vc" style="margin:8px 0"><div class="vt"><b>Position size (${TPR.risk}% risk)</b><span>${p.qt} ${p.k} in 3 equal parts of ${p.qp}${lots}. Risk if the stop is hit: <b>${usd(p.risk$)}</b> of ${usd(PA.bal)}${p.minq?' · <span class="r">the minimum size already risks more than planned</span>':''}</span></div><div class="vt"><b>Plan</b><span>Equal parts at TP1, TP2, TP3. After a target is hit, the stop of the remaining parts moves to the entry.</span></div></div>
-   <div class="vc">${p.chk.map(x=>`<div class="vt ${x.ok===null?'':x.ok?'g':'r'}"><b>${x.ok===null?'○':x.ok?'✓':'✗'} ${x.n}</b>${x.ok===null?'<span>no data yet</span>':''}</div>`).join('')}</div>
-   <p style="margin:8px 0 4px">Checks passed: <b>${p.pass} of ${p.known}</b>${p.ok?'':' · <span class="r">a required check failed, so this is not a valid trade</span>'}</p>
-   <div class="ctl d" style="margin-top:6px"><button id="tp-op" class="${s>0?'bu':'se'}" ${p.ok?'':'disabled'}>Open the 3 parts in the demo account</button><button id="tp-al">Price alert at the entry</button><span id="tp-ms"></span></div></div>`;
-  planStatus()}
-function planStatus(){const e=$('tp-st'),p=PLAN;if(!e||!p||!p.s||p.err)return;const live=S&&IND.k==S.k&&S.px&&Date.now()-S.lm<15000;if(!live){e.innerHTML='<span class="sp">No live price for this symbol.</span>';return}
-  const px=S.px,d=p.s*(px-p.entry),a=d/p.atr;
-  if(p.s*(px-p.T[0].p)>=0)e.innerHTML='<span class="sp">Price already reached TP1. This setup has played out, recalculate.</span>';
-  else if(p.s*(px-p.sl)<=0)e.innerHTML='<span class="r">Price is beyond the stop. The setup is invalid.</span>';
-  else if(Math.abs(a)<=0.25)e.innerHTML=`<span class="g">● Price is at the entry zone (${pf(px)}). The plan can be taken.</span>`;
-  else if(d>0)e.innerHTML=`<span class="sp">Waiting for a pullback of ${pf(d)} (${a.toFixed(1)} ATR) to the entry ${pf(p.entry)}. Do not chase.</span>`;
-  else e.innerHTML=`<span class="sp">Price went ${pf(-d)} (${(-a).toFixed(1)} ATR) beyond the entry. The better price has passed, so do not chase.</span>`}
-function planTick(){const now=Date.now();if(!PLK&&now-PT>10000){PT=now;PLAN=planBuild();planDraw()}else if(PLAN)planStatus()}
-function planOpen(){const p=PLAN;if(!p||!p.ok||!p.s){return}const ms=$('tp-ms');
+   <div class="vc" style="margin:8px 0"><div class="vt"><b>Position size (${TPR.risk}% risk)</b><span>${p.qt} ${p.k} in 3 equal parts of ${p.qp}${lots}. Risk if the stop is hit: <b>${usd(p.risk$)}</b>${p.minq?' · <span class="r">the minimum size already risks more than planned</span>':''}</span></div><div class="vt"><b>Plan</b><span>Equal parts at TP1, TP2, TP3. After a target is hit, the stop of the remaining parts moves to the entry.</span></div></div>
+   <div id="tp-ai" class="aib"></div>
+   <div class="vc">${p.chk.map(x=>`<div class="vt ${x.ok===null?'':x.ok?'g':'r'}"><b>${x.ok===null?'○':x.ok?'✓':'✗'} ${x.n}</b>${x.ok===null?'<span>no data at creation</span>':''}</div>`).join('')}</div>
+   <p style="margin:8px 0 4px">Checks passed at creation: <b>${p.pass} of ${p.known}</b></p>
+   <div class="ctl d" style="margin-top:6px"><button id="tp-op" class="${s>0?'bu':'se'}" ${canOpen?'':'disabled'}>Open the 3 parts in the demo account</button><button id="tp-al" ${p.st=='wait'?'':'disabled'}>Price alert at the entry</button><button id="tp-ar">Review with AI</button><button id="tp-ds" class="dn">Discard plan</button><span id="tp-ms"></span></div></div>`;
+  aiDraw();planStatus();histDraw()}
+function planStatus(){
+  const e=$('tp-st');if(!e)return;const p=curPlan();
+  if(!p){const cd=IND.cd;if(!cd)return;const left=Math.max(0,cd[cd.length-1].t+(TFMS[IND.tf]||9e5)-Date.now()),m=Math.floor(left/6e4),sc=Math.floor(left/1e3)%60;e.innerHTML=`<span class="sp">Next check when the current ${IND.tf} candle closes, in ${m}:${String(sc).padStart(2,'0')}.</span>`;return}
+  const lv=S&&S.k==p.k&&S.px&&Date.now()-S.lm<15000;if(!lv){e.innerHTML='<span class="sp">Select '+p.k+' at the top to track this plan with the live price.</span>';return}
+  const px=S.px,s=p.s,d=s*(px-p.entry),a=d/p.atr,left=Math.max(0,p.exp-Date.now());
+  if(p.st=='wait')e.innerHTML=`<span class="sp">Price ${pf(px)}. Waiting for it to come ${pf(Math.abs(d))} (${Math.abs(a).toFixed(1)} ATR) to the entry ${pf(p.entry)}. The plan stays fixed and is cancelled only if the stop level breaks, price runs 1.5 ATR away, the signal reverses, or it expires in ${Math.ceil(left/6e4)} min. Do not chase.</span>`;
+  else e.innerHTML=`<span class="${s*(px-p.entry)>=0?'g':'r'}">Entry reached ${new Date(p.fillT).toISOString().substr(11,8)} UTC. Price ${pf(px)}, now ${(s*(px-p.entry)/p.risk>=0?'+':'')+(s*(px-p.entry)/p.risk).toFixed(2)}R. Tracked only while this page is open.</span>`}
+function histDraw(){
+  const el=$('tp-h');if(!el)return;const cl=PH.filter(h=>h.res!='Cancelled'),w=cl.filter(h=>h.R>0).length,l=cl.filter(h=>h.R<0).length,ca=PH.length-cl.length,av=cl.length?cl.reduce((x,h)=>x+h.R,0)/cl.length:0;
+  if(!PH.length){el.innerHTML='<div class="note">Plan record: no finished plans yet. Every plan that ends is saved here, so you can see the real hit rate of this model over time.</div>';return}
+  el.innerHTML=`<div class="hdr" style="margin:10px 0 4px"><span class="h" style="margin:0">Plan record · ${cl.length} traded: <b class="g">${w} wins</b> · <b class="r">${l} losses</b> · ${cl.length-w-l} breakeven · ${ca} cancelled · average <b class="${av>=0?'g':'r'}">${av>=0?'+':''}${av.toFixed(2)}R</b></span><button id="tp-hc" class="dn" type="button">Clear record</button></div><div style="overflow:auto"><table><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Result</th><th>R</th><th>Note</th></tr>${PH.slice(0,8).map(h=>`<tr><td>${new Date(h.t).toISOString().substr(5,11).replace('T',' ')}</td><td>${h.k} ${h.tf}</td><td class="${h.s>0?'g':'r'}">${h.s>0?'Buy':'Sell'}</td><td>${pf(h.entry)}</td><td>${h.res}</td><td class="${h.R>0?'g':h.R<0?'r':''}">${h.res=='Cancelled'?'-':(h.R>=0?'+':'')+h.R.toFixed(2)}</td><td class="sp">${h.note||''}</td></tr>`).join('')}</table></div><div class="note">Results are in R (1R = the planned risk), they exclude costs, and a plan is tracked only while this page is open.</div>`}
+function planOpen(){const p=curPlan();if(!p)return;const ms=$('tp-ms');
   if(!S||S.k!=p.k||!S.px){ms.textContent='Select the same symbol at the top first.';ms.className='r';return}
   const a=p.s*(S.px-p.entry)/p.atr;if(Math.abs(a)>0.6&&!confirm('Price is '+Math.abs(a).toFixed(1)+' ATR away from the planned entry ('+pf(p.entry)+'). Open at the market price anyway?'))return;
   const lv=+$('pa-lv').value,g=++PGRP;let n=0,err='';
   for(let i=0;i<3;i++){const r=paOpenCore(p.s,p.qp,lv,()=>p.sl,()=>p.T[i].p,g);if(r.pos)n++;else{err=r.err;break}}
   ms.textContent=n==3?'Opened 3 parts in the demo account.':n?`Opened ${n} of 3 parts. ${err}`:err;ms.className=n==3?'g':'r';paDraw()}
-$('tp-b').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='tp-op')planOpen();
-  if(b.id=='tp-al'&&PLAN&&PLAN.entry&&S){AL.push({k:S.k,p:+PLAN.entry.toFixed(6),dir:PLAN.entry>S.px?'u':'d'});saveAl();showAl();$('tp-ms').textContent='Alert set at '+pf(PLAN.entry)+'.';$('tp-ms').className='g'}};
-$('tp-lk').onclick=()=>{PLK=!PLK;$('tp-lk').textContent=PLK?'Unlock plan':'Lock plan';$('tp-lk').classList.toggle('on',PLK);if(!PLK){PT=0}planDraw()};
-$('tp-rc').onclick=()=>{PT=Date.now();PLAN=planBuild();planDraw()};
+$('tp').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=curPlan();
+  if(b.id=='tp-op')planOpen();
+  else if(b.id=='tp-al'&&p&&S){AL.push({k:S.k,p:+p.entry.toFixed(6),dir:p.entry>S.px?'u':'d'});saveAl();showAl();$('tp-ms').textContent='Alert set at '+pf(p.entry)+'.';$('tp-ms').className='g'}
+  else if(b.id=='tp-ds'&&p){if(confirm('Discard this plan? It will not be counted in the record.')){delete PLS[p.k];plSave();planDraw()}}
+  else if(b.id=='tp-hc'){if(confirm('Delete the whole plan record?')){PH=[];plSave();planDraw()}}
+  else if(b.id=='tp-ar'&&p){if(!AIB)aiReview(p)}
+  else if(b.id=='tp-rc'){PCK={};PSG='';planTick()}};
+$('tp-aa').checked=AION;$('tp-aa').onchange=()=>{AION=$('tp-aa').checked;try{localStorage.setItem('of_ai',AION?'1':'0')}catch(_){}};
 $('tp-rk').value=TPR.risk;$('tp-rr').value=TPR.rr;
-['tp-rk','tp-rr'].forEach(i=>$(i).onchange=()=>{const a=+$('tp-rk').value,b=+$('tp-rr').value;TPR={risk:a>0?a:1,rr:b>=1?b:1.5};$('tp-rk').value=TPR.risk;$('tp-rr').value=TPR.rr;try{localStorage.setItem('of_tp',JSON.stringify(TPR))}catch(_){}PT=0;planTick()});
+['tp-rk','tp-rr'].forEach(i=>$(i).onchange=()=>{const a=+$('tp-rk').value,b=+$('tp-rr').value;TPR={risk:a>0?a:1,rr:b>=1?b:1.5};$('tp-rk').value=TPR.risk;$('tp-rr').value=TPR.rr;try{localStorage.setItem('of_tp',JSON.stringify(TPR))}catch(_){}});
 $('tick').value=SYM.PAXG.tick;
 start();
 showAl();refreshTrend();setInterval(refreshTrend,60000);setInterval(tick,250);
