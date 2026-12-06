@@ -101,6 +101,24 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
 .ov{position:fixed;inset:0;z-index:40;background:rgba(5,9,16,.8);display:flex;align-items:center;justify-content:center;padding:16px}
 .ovb{background:var(--pn);border:2px solid var(--r);border-radius:12px;padding:20px 24px;max-width:460px;width:100%;text-align:center;box-shadow:0 0 40px rgba(229,100,106,.4)}
 .ovb h3{margin:0 0 10px;font-size:20px}
+
+/* ---- indicators ---- */
+#ind canvas{height:auto;width:100%;display:none;background:#0a111d;border:1px solid var(--ln);border-radius:8px;margin-top:8px}
+.ro{margin-top:10px;font-size:12px}
+.vd{background:#0d1626;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+.vh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.vh b{font-size:20px;letter-spacing:.5px}.vh span{color:var(--mu)}
+.vg{position:relative;height:8px;border-radius:4px;margin:8px 0 10px;background:linear-gradient(90deg,var(--r),#2a3a55 50%,var(--g))}
+.vg i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:#fff;transform:translateX(-50%);box-shadow:0 0 6px rgba(255,255,255,.6);transition:left .4s}
+.vc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.vt{display:flex;flex-direction:column;gap:2px;background:#0a111d;border:1px solid var(--ln);border-radius:7px;padding:6px 9px}
+.vt span{color:var(--mu);font-size:11px;line-height:1.35}
+.inl{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;margin:0 0 4px}
+.ir{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;background:#0d1626;border:1px solid var(--ln);border-radius:8px;padding:7px 10px}
+.ir .nm{flex:1 1 150px;font-weight:600}
+.ir label{display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--mu)}
+.ir input,.ir select{width:72px;padding:3px 6px}
+button.eye{display:flex;align-items:center;justify-content:center;padding:3px 5px;border-radius:7px;color:var(--tx)}
+button.eye.off{color:#5d708f}
 </style>
 </head>
 <body>
@@ -130,16 +148,26 @@ body.mcall header{border-bottom-color:var(--r);box-shadow:0 2px 14px rgba(229,10
 <div class="d" style="margin-top:10px">Position size: capital $<input id="pc" type="number" value="1000"> risk % <input id="pr" type="number" value="1" step="0.1"> stop (x daily ATR) <input id="pk" type="number" value="1" step="0.25"> <select id="pi"></select> <div id="po" style="margin-top:6px"></div></div>
 <div class="note" id="sy"></div>
 <div class="note">Bias = 1H + 4H + 2x daily trend (price vs EMA20/EMA50). Data: Twelve Data (gold, QQQ), Hyperliquid (Nasdaq 100) and Binance (BTC). Check the economic calendar: <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener" style="color:var(--au)">Forex Factory</a>. Fed, CPI, NFP and yields move gold, Nasdaq and BTC more than any chart signal. Not financial advice.</div></section>
+<section class="wide" id="ind"><div class="hdr"><h2>Indicators · MT5 set + live order flow</h2><div class="btns"><span id="in-sy" class="sp"></span><select id="in-tf"><option>1m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select><button id="in-rf" type="button">Refresh</button><button id="in-sc" type="button">Scan all timeframes</button></div></div>
+  <div class="vd d" id="in-vd"></div>
+  <div class="inl d">
+    <div class="ir"><button class="eye" data-eye="price" type="button"></button><span class="nm">Price candles</span></div>
+    <div class="ir"><button class="eye" data-eye="rsi" type="button"></button><span class="nm" style="color:#3b9cf0">Relative Strength Index</span><label>Period<input id="in-rp" type="number" min="2"></label></div>
+    <div class="ir"><button class="eye" data-eye="sto" type="button"></button><span class="nm" style="color:#b58cff">Stochastic Oscillator</span><label>%K<input id="in-sk" type="number" min="1"></label><label>%D<input id="in-sd" type="number" min="1"></label><label>Slowing<input id="in-ss" type="number" min="1"></label></div>
+    <div class="ir"><button class="eye" data-eye="ma1" type="button"></button><span class="nm" style="color:#e5646a">Moving Average 1</span><label>Period<input id="in-m1p" type="number" min="1"></label><label>Method<select id="in-m1m"><option>SMA</option><option>EMA</option><option>WMA</option></select></label><label>Apply to<select id="in-m1a"><option value="rsi">RSI</option><option value="close">Price</option></select></label></div>
+    <div class="ir"><button class="eye" data-eye="ma2" type="button"></button><span class="nm" style="color:#3fb68b">Moving Average 2</span><label>Period<input id="in-m2p" type="number" min="1"></label><label>Method<select id="in-m2m"><option>SMA</option><option>EMA</option><option>WMA</option></select></label><label>Apply to<select id="in-m2a"><option value="rsi">RSI</option><option value="close">Price</option></select></label></div>
+    <div class="ir"><button class="eye" data-eye="mom" type="button"></button><span class="nm" style="color:#f0a13b">Momentum</span><label>Period<input id="in-mp" type="number" min="1"></label></div>
+  </div>
+  <div id="in-ro" class="d ro"></div>
+  <canvas id="in-pc"></canvas><canvas id="in-rs"></canvas><canvas id="in-st"></canvas><canvas id="in-mo"></canvas>
+  <div class="d" style="overflow:auto;margin-top:8px"><table id="in-scn"></table></div>
+  <div class="note">Same indicators and settings as MetaTrader 5 (RSI, Stochastic, two Moving Averages that can be applied to RSI or price, Momentum). The eye button shows the indicator and also counts it in the verdict. On top of that, the verdict adds <b>live order flow</b>: the real aggressive buy and sell volume from the exchanges selected at the top (the footprint), which MT5 does not have. Candles come from the exchange feed of the selected symbol and refresh every 20 seconds. This is a reading of momentum and pressure, not a price forecast or financial advice.</div></section>
   <section><h2>Footprint (selected exchanges combined) <button id="fpc" type="button"></button></h2><div class="d" id="fp"></div>
     <div class="note">* Highlight = 3:1 diagonal imbalance.</div></section>
-  <section><h2>Liquidity heatmap <label style="font-size:12px;font-weight:normal;margin-left:10px"><input type="checkbox" id="bub" checked>Bubbles</label></h2><canvas id="hm" width="900" height="340"></canvas>
-    <div class="note">Green = resting bids, red = resting asks. Brighter = larger size. Bubbles = executed trades per second at each price: green = aggressive buyers won, red = aggressive sellers won, size = the net difference (the smaller side is absorbed by the larger), older bubbles fade. White line = POC (price with the most traded volume over the last 20 candles), dotted = value area (70% of volume), bars on the right = volume profile.</div></section>
-  <section><h2>Current walls</h2><div class="d log" id="wl"></div>
-    <h2 style="margin-top:12px">Pull / fill log</h2><div class="d log" id="lg"></div></section>
-  <section class="wide"><h2>Options Flow (Deribit)</h2><div id="osum"></div>
+  <section><h2>Options Flow (Deribit)</h2><div id="osum"></div>
     <div class="d" style="overflow:auto;max-height:320px"><table id="ot"></table></div>
     <div class="note" id="onote"></div></section>
-<section class="wide"><div class="hdr" style="margin-bottom:10px"><h2>Large trades (Options Flow substitute for gold)</h2><button id="bclr" class="dn" type="button">Delete all large trades</button></div><div id="bsum"></div><div class="d" style="overflow:auto;max-height:260px"><table id="bt"></table></div><div class="note">Any trade above the threshold set at the top. Saved in the browser with wall events; downloadable as CSV.</div></section>
+<section><div class="hdr" style="margin-bottom:10px"><h2>Large trades (Options Flow substitute for gold)</h2><button id="bclr" class="dn" type="button">Delete all large trades</button></div><div id="bsum"></div><div class="d" style="overflow:auto;max-height:260px"><table id="bt"></table></div><div class="note">Any trade above the threshold set at the top. Saved in the browser with wall events; downloadable as CSV.</div></section>
 <section class="wide dm" id="demo"><h2>Demo account · broker simulator (paper trading on live prices)</h2>
   <div class="cards d" id="pa-sum"></div>
   <div class="mlw d"><div class="mlt"><span>Margin level</span><b id="pa-mlv">—</b></div><div class="mlb"><i id="pa-mlf"></i><u id="pa-mmc" title="Margin call level"></u><u id="pa-mso" title="Stop-out level"></u></div><div class="mll"><span class="sp">▲ margin call</span><span class="r">▲ stop-out</span></div></div>
@@ -417,16 +445,13 @@ function tick0(){
     if(HC%4==0){v=Object.entries(S.bub).map(([l,o])=>[+l,o[0]-o[1],o[0]+o[1]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,12);S.bub={}}
     S.cols.push({mid,b:new Map(m.b),a:new Map(m.a),v});
     if(S.cols.length>MAXC)S.cols.shift();
-    try{walls(m,ts)}catch(_){} if(HC++%4==0){try{heat()}catch(_){}}
+    HC++;
   }
   if(S.px)$('px').textContent=S.px.toFixed(dec()+(S.tick>=1?2:0));
   $('ref').textContent=(S.k=='PAXG'&&S.ref&&S.px)?`Spot gold (BingX XAU) ${S.ref.toFixed(2)} | PAXG ${S.px>=S.ref?'+':''}${(S.px-S.ref).toFixed(2)} (${((S.px/S.ref-1)*100).toFixed(2)}%)`:'';
   {const ag=(Date.now()-(S.lm||Date.now()))/1000;$('age').innerHTML=ag<6?'<span class="g">● live</span>':`<span class="sp">⚠ no data ${ag.toFixed(0)}s${(S.k=='NDX'||S.k=='XAU')?' (market may be closed)':''}</span>`;if(ag>30&&Date.now()-(S.rc||0)>30000){S.rc=Date.now();chk(0)}}
   footprint();
-  const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,8);
-  $('wl').innerHTML=ws.map(w=>`<div class="${w.s=='b'?'g':'r'}">${w.s=='b'?'Buy':'Sell'} ${(w.l*S.tick).toFixed(dec())} — ${f(w.q)} (${((ts-w.t)/1000).toFixed(0)}s)</div>`).join('')||'<div>No walls right now</div>';
-  $('lg').innerHTML=S.logs.map(l=>`<div class="${l.sp?'sp':''}">${new Date(l.ts).toISOString().substr(11,8)} ${l.txt}</div>`).join('')||'<div>No events yet</div>';
-  options();blocks();chkAl();paperTick();
+  options();blocks();chkAl();paperTick();try{indTick()}catch(_){}
 }
 
 let AL=(()=>{try{return JSON.parse(localStorage.getItem('of_al')||'[]')}catch(_){return[]}})();
@@ -469,7 +494,7 @@ async function fj(u){const P=['','https://corsproxy.io/?url=','https://api.allor
   for(let k=0;k<P.length;k++){const q=(PM+k)%P.length;try{const r=await fetch(P[q]?P[q]+encodeURIComponent(u):u);if(r.ok){const j=await r.json();PM=q;return j}}catch(_){}}
   throw new Error('request blocked (CORS) and proxies failed')}
 async function kl(sym,iv,lim){
-  if(sym.startsWith('xyz:')){const ms={'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5}[iv],now=Date.now();
+  if(sym.startsWith('xyz:')){const ms={'1m':6e4,'30m':18e5,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5}[iv],now=Date.now();
     const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:sym,interval:iv,startTime:now-lim*ms,endTime:now}})});
     const a=await r.json();if(!Array.isArray(a)||a.length<60)throw new Error('Hyperliquid returned no data for '+sym);
     return a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c})).sort((u,v)=>u.t-v.t)}
@@ -545,7 +570,7 @@ function blocks(){
 }
 $('sym').onchange=()=>{const c=SYM[$('sym').value];$('tick').value=c.tick;['bn','by','ok','bx'].forEach(e=>$('x_'+e).checked=!!c[e]);start()};
 $('bclr').onclick=()=>{if(!S||!confirm('Delete all large trades from the list and from the saved events?'))return;S.blocks=[];REC.e=REC.e.filter(e=>e[1]!='BLOCK');try{localStorage.setItem('of_ev',JSON.stringify(REC.e))}catch(_){}blocks()};
-$('dx').onclick=()=>{if(!confirm('Delete ALL recorded trades, events, large trades and logs stored in this browser? (Your demo account is not affected.)'))return;REC.t.length=0;REC.e.length=0;try{localStorage.removeItem('of_ev')}catch(_){}if(S){S.blocks=[];S.logs=[]}blocks();if(S){$('lg').innerHTML='<div>No events yet</div>'}};
+$('dx').onclick=()=>{if(!confirm('Delete ALL recorded trades, events, large trades and logs stored in this browser? (Your demo account is not affected.)'))return;REC.t.length=0;REC.e.length=0;try{localStorage.removeItem('of_ev')}catch(_){}if(S){S.blocks=[];S.logs=[]}blocks()};
 $('dt').onclick=()=>dl('trades.csv',[['ts','exchange','symbol','price','qty','side'],...REC.t]);
 $('de').onclick=()=>dl('events.csv',[['ts','type','symbol','a','b','c','d'],...REC.e]);
 ['tick','tf','x_bn','x_by','x_ok','x_bx'].forEach(i=>$(i).onchange=start);
@@ -753,6 +778,109 @@ $('pa-ovc').onclick=()=>{$('pa-ov').hidden=true};
 $('pa-ovr').onclick=()=>{PA=PA0();paSave();$('pa-ov').hidden=true;paMsg('');paDraw()};
 $('ex').href=EXNESS_URL;
 psList();psFill();paDraw();
+/* ---- Indicators (MT5 set) + live order flow ---- */
+const IND={k:null,tf:null,cd:null,R:null,t:0,busy:false,err:'',vt:0};
+const INP0={tf:'15m',vis:{price:1,rsi:1,sto:1,ma1:1,ma2:1,mom:1},rsi:14,sk:14,sd:3,ss:3,m1:{p:19,m:'SMA',a:'rsi'},m2:{p:6,m:'SMA',a:'rsi'},mom:14};
+let INP=(()=>{try{const a=JSON.parse(localStorage.getItem('of_ind'));if(a&&a.vis&&a.m1&&a.m2)return Object.assign(clone(INP0),a)}catch(_){}return clone(INP0)})();
+const EYE='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYEOFF='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+const nz=v=>v!=null&&isFinite(v);
+function maA(a,p,m){const o=new Array(a.length).fill(null);p=Math.max(1,p|0);
+  if(m=='EMA'){const k=2/(p+1);let e=null,cnt=0,s=0;for(let i=0;i<a.length;i++){if(!nz(a[i])){e=null;cnt=0;s=0;continue}if(e==null){s+=a[i];cnt++;if(cnt==p){e=s/p;o[i]=e}}else{e=a[i]*k+e*(1-k);o[i]=e}}return o}
+  for(let i=p-1;i<a.length;i++){let ok=true;for(let j=i-p+1;j<=i;j++)if(!nz(a[j])){ok=false;break}if(!ok)continue;
+    if(m=='WMA'){let s=0,w=0;for(let j=i-p+1,q=1;j<=i;j++,q++){s+=a[j]*q;w+=q}o[i]=s/w}else{let s=0;for(let j=i-p+1;j<=i;j++)s+=a[j];o[i]=s/p}}
+  return o}
+function rsiA(c,n){const o=new Array(c.length).fill(null);if(c.length<=n)return o;let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];d>0?g+=d:l-=d}g/=n;l/=n;o[n]=l==0?100:100-100/(1+g/l);
+  for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;o[i]=l==0?100:100-100/(1+g/l)}return o}
+function stA(cd,kp,dp,sl){const n=cd.length,raw=new Array(n).fill(null);for(let i=kp-1;i<n;i++){let hh=-Infinity,ll=Infinity;for(let j=i-kp+1;j<=i;j++){hh=Math.max(hh,cd[j].h);ll=Math.min(ll,cd[j].l)}raw[i]=hh==ll?50:(cd[i].c-ll)/(hh-ll)*100}
+  const K=maA(raw,sl,'SMA');return{K,D:maA(K,dp,'SMA')}}
+function indCalc(cd,P){const c=cd.map(x=>x.c),rs=rsiA(c,P.rsi),st=stA(cd,P.sk,P.sd,P.ss),mo=c.map((v,i)=>i>=P.mom?v/c[i-P.mom]*100:null);
+  const src=a=>a=='rsi'?rs:c;return{c,rs,st,mo,m1:maA(src(P.m1.a),P.m1.p,P.m1.m),m2:maA(src(P.m2.a),P.m2.p,P.m2.m)}}
+const lastV=(a,b=0)=>{let k=0;for(let i=a.length-1;i>=0;i--)if(nz(a[i])){if(k==b)return a[i];k++}return null};
+function indVotes(R,P){const V=[],vis=P.vis;
+  if(vis.rsi){const r=lastV(R.rs);if(r!=null){const v=r>=55&&r<70?1:r<=45&&r>30?-1:0;V.push({n:'RSI('+P.rsi+')',v,x:r.toFixed(1)+(r>=70?' · overbought, stretched':r<=30?' · oversold, stretched':v>0?' · above 55':v<0?' · below 45':' · neutral zone')})}}
+  const a=vis.ma1&&lastV(R.m1)!=null,b=vis.ma2&&lastV(R.m2)!=null;
+  if(a&&b&&P.m1.a==P.m2.a){const f=P.m1.p<=P.m2.p?1:2,s=f==1?2:1,fv=lastV(R['m'+f]),sv=lastV(R['m'+s]);V.push({n:'MA cross',v:fv>sv?1:fv<sv?-1:0,x:`MA(${P['m'+f].p}) ${fv>sv?'above':'below'} MA(${P['m'+s].p}) on ${P.m1.a=='rsi'?'RSI':'price'}`})}
+  else[[1,a],[2,b]].forEach(([i,ok])=>{if(!ok)return;const m=P['m'+i],mv=lastV(R['m'+i]),sv=lastV(m.a=='rsi'?R.rs:R.c);V.push({n:`MA(${m.p}) on ${m.a=='rsi'?'RSI':'price'}`,v:sv>mv?1:sv<mv?-1:0,x:(m.a=='rsi'?'RSI':'price')+(sv>mv?' above':' below')+' the MA'})});
+  if(vis.sto){const k=lastV(R.st.K),d=lastV(R.st.D);if(k!=null&&d!=null)V.push({n:`Stoch(${P.sk},${P.sd},${P.ss})`,v:k>d?1:k<d?-1:0,x:`%K ${k.toFixed(1)} ${k>d?'above':'below'} %D ${d.toFixed(1)}`+(k>80?' · overbought':k<20?' · oversold':'')})}
+  if(vis.mom){const m=lastV(R.mo),m0=lastV(R.mo,1);if(m!=null)V.push({n:'Momentum('+P.mom+')',v:m>100?1:m<100?-1:0,x:m.toFixed(2)+(m0!=null?(m>m0?' · rising':' · falling'):'')})}
+  return V}
+function flowVote(){if(!S||IND.k!=S.k)return null;const ks=Object.keys(S.can).map(Number).sort((a,b)=>b-a).slice(0,5);let tb=0,ta=0;
+  for(const k of ks)for(const l in S.can[k]){tb+=S.can[k][l][0];ta+=S.can[k][l][1]}const t=ta+tb;if(!t)return null;const r=(ta-tb)/t;
+  return{n:'Order flow (live)',v:r>0.08?1:r<-0.08?-1:0,x:`aggressive buyers ${(ta/t*100).toFixed(0)}% · sellers ${(tb/t*100).toFixed(0)}% over the last ${ks.length} footprint candle(s)`}}
+const scLab=s=>s>=0.4?['BULLISH','g']:s<=-0.4?['BEARISH','r']:['MIXED / NEUTRAL','sp'];
+function indVerdict(){const el=$('in-vd');if(!IND.cd||!IND.R){el.innerHTML='<span class="sp">'+(IND.err||'Loading indicator data…')+'</span>';return}
+  const V=indVotes(IND.R,INP),fl=flowVote();if(fl)V.push(fl);
+  if(!V.length){el.innerHTML='<span class="sp">Turn at least one indicator on (eye button).</span>';return}
+  const sc=V.reduce((s,x)=>s+x.v,0)/V.length,[lab,cl]=scLab(sc);
+  el.innerHTML=`<div class="vh"><b class="${cl}">${lab}</b><span>score ${(sc*100).toFixed(0)} · ${V.filter(x=>x.v>0).length} up · ${V.filter(x=>x.v<0).length} down · ${V.filter(x=>!x.v).length} neutral</span></div><div class="vg"><i style="left:${(sc+1)/2*100}%"></i></div><div class="vc">${V.map(x=>`<div class="vt ${x.v>0?'g':x.v<0?'r':''}"><b>${x.v>0?'▲':x.v<0?'▼':'■'} ${x.n}</b><span>${x.x}</span></div>`).join('')}</div>`}
+const indSym=k=>k=='XAU'?symOf('XAUUSD'):k=='NDX'?symOf('NASDAQ100'):SYM[k].bx;
+async function indLoad(){if(!S||IND.busy)return;IND.busy=true;const k=S.k,tf=INP.tf;if(IND.k!=k||IND.tf!=tf){IND.cd=null;IND.R=null}
+  try{const cd=await kl(indSym(k),tf,300);IND.cd=cd;IND.err=''}catch(e){IND.cd=null;IND.err='Could not load '+tf+' candles for '+k+': '+(e.message||e)}
+  IND.k=k;IND.tf=tf;IND.t=Date.now();IND.busy=false;indDraw()}
+function indTick(){if(!S)return;const now=Date.now();
+  if(!IND.busy&&(IND.k!=S.k||IND.tf!=INP.tf||now-IND.t>(IND.err?60000:20000)))indLoad();
+  if(now-IND.vt>2000){IND.vt=now;indVerdict();$('in-sy').textContent=S.k+' · '+INP.tf}}
+const dcm=v=>Math.abs(v)>=1000?v.toFixed(1):Math.abs(v)>=1?v.toFixed(2):v.toFixed(5);
+function cvs(id,h){const c=$(id);c.style.display='block';const w=c.clientWidth||600,d=window.devicePixelRatio||1;c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+'px';const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);x.font='11px ui-monospace,Consolas,monospace';return[x,w,h]}
+function seg(x,a,xs,y,i0,col,w,dash){x.beginPath();x.strokeStyle=col;x.lineWidth=w||1.5;x.setLineDash(dash||[]);let on=false;for(let i=i0;i<a.length;i++){if(!nz(a[i])){on=false;continue}const px=xs(i),py=y(a[i]);on?x.lineTo(px,py):x.moveTo(px,py);on=true}x.stroke();x.setLineDash([])}
+function tag(x,W,yy,txt,col){const w=x.measureText(txt).width+8;x.fillStyle=col;x.fillRect(W-w-1,yy-8,w,16);x.fillStyle='#08101c';x.fillText(txt,W-w+3,yy+4)}
+function indDraw(){
+  const ids=['in-pc','in-rs','in-st','in-mo'];
+  if(!IND.cd){ids.forEach(i=>$(i).style.display='none');$('in-ro').textContent=IND.err||'';indVerdict();return}
+  const cd=IND.cd,R=IND.R=indCalc(cd,INP),V=INP.vis,Wc=$('in-pc').clientWidth||$('ind').clientWidth||600;
+  const N=Math.max(40,Math.min(cd.length,Math.floor((Wc-64)/7))),i0=cd.length-N,fmt=t=>new Date(t).toISOString().substr(5,11).replace('T',' ');
+  const mk=W=>i=>6+(i-i0+.5)*(W-70)/N;
+  const vgrid=(x,xs,H,lab)=>{x.strokeStyle='#1c2a42';x.lineWidth=1;x.setLineDash([3,4]);for(let q=1;q<6;q++){const i=i0+Math.round(q*N/6),px=xs(i);x.beginPath();x.moveTo(px,0);x.lineTo(px,H-(lab?16:0));x.stroke();if(lab){x.fillStyle='#8aa0bf';x.setLineDash([]);x.fillText(fmt(cd[i].t),px-34,H-3);x.setLineDash([3,4])}}x.setLineDash([])};
+  /* price */
+  if(V.price||(V.ma1&&INP.m1.a=='close')||(V.ma2&&INP.m2.a=='close')){
+    const[x,W,H]=cvs('in-pc',240),xs=mk(W);let hi=-1e99,lo=1e99;for(let i=i0;i<cd.length;i++){hi=Math.max(hi,cd[i].h);lo=Math.min(lo,cd[i].l)}
+    [[1,R.m1],[2,R.m2]].forEach(([n,a])=>{if(V['ma'+n]&&INP['m'+n].a=='close')for(let i=i0;i<a.length;i++)if(nz(a[i])){hi=Math.max(hi,a[i]);lo=Math.min(lo,a[i])}});
+    const pd=(hi-lo)*0.06||1;hi+=pd;lo-=pd;const y=v=>6+(hi-v)/(hi-lo)*(H-28);
+    x.strokeStyle='#1c2a42';x.fillStyle='#8aa0bf';for(let q=0;q<=4;q++){const v=lo+(hi-lo)*q/4,py=y(v);x.setLineDash([3,4]);x.beginPath();x.moveTo(0,py);x.lineTo(W-64,py);x.stroke();x.setLineDash([]);x.fillText(dcm(v),W-62,py+4)}
+    vgrid(x,xs,H,true);
+    if(V.price){const bw=Math.max(1,(W-70)/N*0.62);for(let i=i0;i<cd.length;i++){const c=cd[i],up=c.c>=c.o,px=xs(i);x.strokeStyle=x.fillStyle=up?'#3fb68b':'#e5646a';x.lineWidth=1;x.beginPath();x.moveTo(px,y(c.h));x.lineTo(px,y(c.l));x.stroke();const t=y(Math.max(c.o,c.c)),h=Math.max(1,Math.abs(y(c.o)-y(c.c)));x.fillRect(px-bw/2,t,bw,h)}}
+    if(V.ma1&&INP.m1.a=='close')seg(x,R.m1,xs,y,i0,'#e5646a',1.6);if(V.ma2&&INP.m2.a=='close')seg(x,R.m2,xs,y,i0,'#3fb68b',1.6);
+    const lc=cd[cd.length-1].c;x.strokeStyle='#e0b341';x.setLineDash([5,4]);x.beginPath();x.moveTo(0,y(lc));x.lineTo(W-64,y(lc));x.stroke();x.setLineDash([]);tag(x,W,y(lc),dcm(lc),'#e0b341')}
+  else $('in-pc').style.display='none';
+  /* generic oscillator panel */
+  const panel=(id,H,series,lo,hi,lv,txt)=>{const[x,W]=cvs(id,H),xs=mk(W),y=v=>6+(hi-v)/(hi-lo)*(H-12);vgrid(x,xs,H,false);
+    lv.forEach(l=>{x.strokeStyle=l.col;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,y(l.v));x.lineTo(W-64,y(l.v));x.stroke();x.setLineDash([]);x.fillStyle='#8aa0bf';x.fillText(String(l.v),W-62,y(l.v)+4)});
+    series.forEach(s=>seg(x,s.a,xs,y,i0,s.col,s.w||1.6,s.dash));
+    series.forEach(s=>{const v=lastV(s.a);if(v!=null)tag(x,W,Math.max(10,Math.min(H-10,y(v))),v.toFixed(2),s.col)});
+    x.fillStyle='#cfe0f7';x.fillText(txt,6,13)};
+  const rsiOn=V.rsi||(V.ma1&&INP.m1.a=='rsi')||(V.ma2&&INP.m2.a=='rsi');
+  const f2=a=>{const v=lastV(a);return v==null?'-':v.toFixed(2)};
+  if(rsiOn){const s=[];if(V.rsi)s.push({a:R.rs,col:'#3b9cf0'});if(V.ma1&&INP.m1.a=='rsi')s.push({a:R.m1,col:'#e5646a'});if(V.ma2&&INP.m2.a=='rsi')s.push({a:R.m2,col:'#3fb68b'});
+    panel('in-rs',120,s,0,100,[{v:30,col:'#2f7fc4'},{v:70,col:'#2f7fc4'}],`RSI(${INP.rsi}) ${f2(R.rs)}`+(V.ma1&&INP.m1.a=='rsi'?`  MA(${INP.m1.p}) ${f2(R.m1)}`:'')+(V.ma2&&INP.m2.a=='rsi'?`  MA(${INP.m2.p}) ${f2(R.m2)}`:''))}
+  else $('in-rs').style.display='none';
+  if(V.sto)panel('in-st',100,[{a:R.st.K,col:'#b58cff'},{a:R.st.D,col:'#e5646a',dash:[4,3],w:1.3}],0,100,[{v:20,col:'#2f7fc4'},{v:80,col:'#2f7fc4'}],`Stochastic(${INP.sk},${INP.sd},${INP.ss}) %K ${f2(R.st.K)}  %D ${f2(R.st.D)}`);else $('in-st').style.display='none';
+  if(V.mom){let hi=100,lo=100;R.mo.slice(i0).forEach(v=>{if(nz(v)){hi=Math.max(hi,v);lo=Math.min(lo,v)}});const p=(hi-lo)*0.1||0.2;
+    panel('in-mo',100,[{a:R.mo,col:'#f0a13b'}],lo-p,hi+p,[{v:100,col:'#2f7fc4'}],`Momentum(${INP.mom}) ${f2(R.mo)}`)}else $('in-mo').style.display='none';
+  /* MT5-style readout */
+  const sp=(c,t)=>`<span style="color:${c}">${t}</span>`,ro=[];
+  if(V.rsi)ro.push(sp('#3b9cf0',`RSI(${INP.rsi}) ${f2(R.rs)}`));
+  if(V.ma1)ro.push(sp('#e5646a',`MA(${INP.m1.p}) ${f2(R.m1)}`));if(V.ma2)ro.push(sp('#3fb68b',`MA(${INP.m2.p}) ${f2(R.m2)}`));
+  if(V.sto)ro.push(sp('#b58cff',`Stoch %K ${f2(R.st.K)} %D ${f2(R.st.D)}`));if(V.mom)ro.push(sp('#f0a13b',`Momentum(${INP.mom}) ${f2(R.mo)}`));
+  $('in-ro').innerHTML=ro.join(' &nbsp; ');indVerdict()}
+function indFill(){$('in-tf').value=INP.tf;$('in-rp').value=INP.rsi;$('in-sk').value=INP.sk;$('in-sd').value=INP.sd;$('in-ss').value=INP.ss;
+  ['1','2'].forEach(n=>{$('in-m'+n+'p').value=INP['m'+n].p;$('in-m'+n+'m').value=INP['m'+n].m;$('in-m'+n+'a').value=INP['m'+n].a});$('in-mp').value=INP.mom;
+  document.querySelectorAll('#ind [data-eye]').forEach(b=>{const on=INP.vis[b.dataset.eye];b.innerHTML=on?EYE:EYEOFF;b.classList.toggle('off',!on)})}
+function indRead(){const n=(id,d)=>{const v=Math.round(+$(id).value);return v>=1?v:d};
+  INP.tf=$('in-tf').value;INP.rsi=Math.max(2,n('in-rp',14));INP.sk=n('in-sk',14);INP.sd=n('in-sd',3);INP.ss=n('in-ss',3);INP.mom=n('in-mp',14);
+  ['1','2'].forEach(k=>{INP['m'+k]={p:n('in-m'+k+'p',k=='1'?19:6),m:$('in-m'+k+'m').value,a:$('in-m'+k+'a').value}});
+  try{localStorage.setItem('of_ind',JSON.stringify(INP))}catch(_){}}
+['in-tf','in-rp','in-sk','in-sd','in-ss','in-m1p','in-m1m','in-m1a','in-m2p','in-m2m','in-m2a','in-mp'].forEach(i=>$(i).onchange=()=>{const old=INP.tf;indRead();indFill();if(INP.tf!=old)indLoad();else indDraw()});
+$('ind').addEventListener('click',e=>{const b=e.target.closest('[data-eye]');if(!b)return;INP.vis[b.dataset.eye]=INP.vis[b.dataset.eye]?0:1;try{localStorage.setItem('of_ind',JSON.stringify(INP))}catch(_){}indFill();indDraw()});
+$('in-rf').onclick=()=>{IND.t=0;indLoad()};
+$('in-sc').onclick=async()=>{if(!S)return;const k=S.k,rows=[];$('in-scn').innerHTML='<tr><td>Scanning timeframes…</td></tr>';
+  for(const tf of ['5m','15m','1h','4h','1d']){try{const cd=await kl(indSym(k),tf,300),V=indVotes(indCalc(cd,INP),INP);rows.push({tf,V})}catch(e){rows.push({tf,err:1})}}
+  let tot=0,cnt=0;const body=rows.map(r=>{if(r.err||!r.V.length)return`<tr><td>${r.tf}</td><td colspan="2" class="sp">${r.err?'no data':'no indicator on'}</td></tr>`;
+    const sc=r.V.reduce((s,x)=>s+x.v,0)/r.V.length;tot+=sc;cnt++;const[l,c]=scLab(sc);
+    return`<tr><td><b>${r.tf}</b></td><td>${r.V.map(x=>`<span class="${x.v>0?'g':x.v<0?'r':''}">${x.v>0?'▲':x.v<0?'▼':'■'} ${x.n.split('(')[0]}</span>`).join(' &nbsp; ')}</td><td class="${c}"><b>${l}</b> (${(sc*100).toFixed(0)})</td></tr>`}).join('');
+  const all=cnt?tot/cnt:0,[al,ac]=scLab(all);
+  $('in-scn').innerHTML=`<tr><th>Timeframe (${k})</th><th>Indicator votes</th><th>Verdict</th></tr>`+body+(cnt?`<tr><td><b>All</b></td><td class="sp">average of the timeframes above (without live order flow)</td><td class="${ac}"><b>${al}</b> (${(all*100).toFixed(0)})</td></tr>`:'')};
+indFill();
 $('tick').value=SYM.PAXG.tick;
 start();
 showAl();refreshTrend();setInterval(refreshTrend,60000);setInterval(tick,250);
