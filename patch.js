@@ -65,11 +65,14 @@ function drawLiq(){
   const pd=(hi-lo)*0.06||1;hi+=pd;lo-=pd;
   const RX=W-64*kk,cw=RX/(V.length+3),X=i=>(i-s0)*cw+cw/2,Y=p=>H*(1-(p-lo)/(hi-lo));
   x.font=(10*kk)+'px monospace';x.textAlign='left';
-  if($('sm_lq').checked)for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi).sort((a,b)=>b.w-a.w).slice(0,10)){
-    const y=Y(q.p),col='#e0b341';
-    x.globalAlpha=Math.min(1,0.3+q.w/9);x.strokeStyle=col;x.lineWidth=(0.8+q.w/3.5)*kk;x.setLineDash([2*kk,3*kk]);
-    x.beginPath();x.moveTo(0,y);x.lineTo(RX,y);x.stroke();x.setLineDash([]);x.globalAlpha=1;
-    x.fillStyle=col;x.fillText((q.p>V[V.length-1].c?'BSL ':'SSL ')+q.type+' '+f2(q.p)+' '+'★'.repeat(Math.min(5,Math.round(q.w/2))),4*kk,y-3*kk)}
+  if($('sm_lq').checked){const used=[];
+    for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi).sort((a,b)=>b.w-a.w).slice(0,10)){
+      const y=Y(q.p),col='#e0b341';
+      x.globalAlpha=Math.min(1,0.3+q.w/9);x.strokeStyle=col;x.lineWidth=(0.8+q.w/3.5)*kk;x.setLineDash([2*kk,3*kk]);
+      x.beginPath();x.moveTo(0,y);x.lineTo(RX,y);x.stroke();x.setLineDash([]);x.globalAlpha=1;
+      const nr=used.find(u=>Math.abs(u.y-y)<13*kk);if(nr){nr.n++;continue}used.push({y,q,n:0})}
+    x.fillStyle='#e0b341';
+    for(const u of used)x.fillText((u.q.p>V[V.length-1].c?'BSL ':'SSL ')+u.q.type+' '+f2(u.q.p)+' '+'\u2605'.repeat(Math.min(5,Math.round(u.q.w/2)))+(u.n?' +'+u.n:''),4*kk,u.y-3*kk)}
   const st=Math.max(1,Math.round(V.length/5));x.fillStyle='#7f93b0';
   V.forEach((c,j)=>{if(j%st)return;const d=new Date(c.t).toISOString();x.fillText(d.substr(5,2)+'/'+d.substr(8,2)+' '+d.substr(11,5),Math.max(0,X(s0+j)-14*kk),H-3*kk)});
 }
@@ -121,7 +124,8 @@ const KB=`DEFINITIONS (use exactly these):
 - VWAP = session fair price: above = buyers control, below = sellers; a pullback to VWAP in trend direction adds confluence. MACD: histogram rising and line above signal = bullish momentum; divergence (price HH but MACD lower high) warns of reversal. MACD is only confirmation, never the reason for a trade.
 - Candles: doji = indecision; hammer / long lower wick at a buy zone = rejection; shooting star / long upper wick at a sell zone = rejection; engulfing = momentum shift; marubozu = displacement; inside bar = compression.
 VALID LONG: uptrend or bullish MSS on the trading timeframe, price in discount, entry at a fresh bullish OB/FVG/IFVG-support, sell-side sweep before, SL beyond the zone AND beyond the nearest sell-side pool, TP1 at the nearest buy-side pool, R:R >= 1.5, order flow not clearly bearish (delta, walls, large trades, funding/OI). SHORT is the mirror image.
-REJECT when: against the higher timeframe without MSS, entry in the wrong half of the range, zone already mitigated, SL inside an obvious liquidity pool (it will be hunted), TP beyond a closer opposing wall/level, MACD+VWAP+flow all against, or no clear structure. When unsure, say there is no trade.`;
+REJECT when: against the higher timeframe without MSS, entry in the wrong half of the range, zone already mitigated, SL inside an obvious liquidity pool (it will be hunted), TP beyond a closer opposing wall/level, MACD+VWAP+flow all against, or no clear structure. When unsure, say there is no trade.
+BIG MONEY (whales/institutions cannot be identified by name; infer from SIZE only): large prints = aggressive big orders; a standing bid/ask wall that absorbs trades without price moving = absorption (real); a wall that disappears without fills = spoof/fake; bid-heavy resting book with buyers lifting = support, ask-heavy = resistance; big buys/sells must agree with the structure bias to count; rising open interest with price shows new positions, falling shows closing. Only the visible order-book depth is seen (no hidden/iceberg orders). Treat all of this as probabilistic evidence, never as certainty.`;
 const emaS=(a,n)=>{const k=2/(n+1),o=[];let e=a[0];for(const v of a){e=v*k+e*(1-k);o.push(e)}return o};
 function indTxt(K,px,A){
   const c=K.map(x=>x.c),n=c.length-1,e12=emaS(c,12),e26=emaS(c,26),m=e12.map((v,i)=>v-e26[i]),sg=emaS(m,9),h=m.map((v,i)=>v-sg[i]),day=Math.floor(K[n].t/864e5);
@@ -141,6 +145,15 @@ function cName(c,p){const r=c.h-c.l||1e-9,b=Math.abs(c.c-c.o),u=c.h-Math.max(c.o
 function swTxt(R){let h=null,l=null;for(const q of R.piv){if(q.t=='H'){q.g=h==null?'H':q.p>h?'HH':'LH';h=q.p}else{q.g=l==null?'L':q.p>l?'HL':'LL';l=q.p}}
   return R.piv.slice(-8).map(q=>`${q.g} ${f2(q.p)} (${R.n-1-q.i} candles ago)`).join(', ')}
 function srLv(R){const a=R.piv.map(p=>p.p).sort((x,y)=>x-y),g=[];for(const v of a){const t=g[g.length-1];if(t&&v-t.mx<=0.25*R.A){t.c++;t.mx=v;t.s+=v}else g.push({c:1,mx:v,s:v})}return g.filter(t=>t.c>=2).map(t=>({p:t.s/t.c,c:t.c}))}
+function whaleTxt(px,A){
+  const m=merged(),lv=s=>[...m[s]].map(([l,q])=>({p:l*S.tick,usd:l*S.tick*q})).filter(o=>Math.abs(o.p-px)<=6*A),sum=a=>a.reduce((t,o)=>t+o.usd,0);
+  const bi=lv('b'),ak=lv('a'),tp=a=>a.slice().sort((x,y)=>y.usd-x.usd).slice(0,5).map(o=>`${f2(o.p)} $${f(o.usd/1000)}K`).join('; ')||'none',bT=sum(bi),aT=sum(ak);
+  const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,5).map(w=>`${w.s=='b'?'bid':'ask'} ${(w.l*S.tick).toFixed(dec())} $${f(w.l*S.tick*w.q/1000)}K, standing ${((Date.now()-w.t)/1000)|0}s`).join('; ')||'none';
+  const bl=S.blocks.slice(0,10).map(b=>`${new Date(b.ts).toISOString().substr(11,8)} ${b.ex} ${b.buy?'BUY':'SELL'} $${f(b.usd/1000)}K @${f2(b.p)}`).join('; ')||'none';
+  let bu=0,se=0;S.blocks.forEach(b=>b.buy?bu+=b.usd:se+=b.usd);
+  const pl=S.logs.slice(0,4).map(l=>l.txt).join('; ')||'none';
+  const op=SYM[S.k].opt&&S.opt.length?' Big option prints: '+S.opt.slice(0,6).map(o=>`${o.exp} ${o.strike}${o.cp} ${o.buy?'bought':'sold'} $${f(o.prem/1000)}K`).join('; ')+'.':'';
+  return `Resting limit orders within 6 ATR (all selected exchanges, approx USD): bids total $${f(bT/1e6)}M vs asks $${f(aT/1e6)}M (${bT>aT*1.2?'bid-heavy':aT>bT*1.2?'ask-heavy':'balanced'}). Largest bids: ${tp(bi)}. Largest asks: ${tp(ak)}. Standing walls: ${ws}. Wall pull/fill log: ${pl}. Big prints: ${bl}. Big buys $${f(bu/1000)}K vs big sells $${f(se/1000)}K.${op}`}
 function aiCtx(R,px){
   const K=R.K,n=K.length,A=R.A,LQ=liqMap(R),fm=q=>`${q.type} ${f2(q.p)} (${((q.p-px)/A).toFixed(1)} ATR, strength ${q.w.toFixed(1)})`;
   const ab=LQ.filter(q=>q.p>px).sort((a,b)=>a.p-b.p).slice(0,6).map(fm).join('; ')||'none',bl=LQ.filter(q=>q.p<=px).sort((a,b)=>b.p-a.p).slice(0,6).map(fm).join('; ')||'none';
@@ -167,6 +180,7 @@ INDICATORS: ${indTxt(K,px,A)}
 LAST 6 CANDLES (oldest first): ${cn}.
 TREND DASHBOARD: ${t?`1H ${t.H.st}, 4H ${t.H4.st}, 1D ${t.D.st} (1 up, -1 down, 0 range), RSI1D ${t.D.rsi.toFixed(0)}, prev day H/L ${f2(t.pdH)}/${f2(t.pdL)}, daily ATR ${f2(t.a)}`:'unavailable'}.
 ORDER FLOW (last 3 candles, all exchanges): ${fp}. Volume profile: ${P?`POC ${(P.poc*S.tick).toFixed(dec())}, value area ${(P.val*S.tick).toFixed(dec())}-${(P.vah*S.tick).toFixed(dec())}`:'n/a'}. Live walls: ${wl}. Large trades: buys $${f(bu/1000)}K vs sells $${f(se/1000)}K. ${dv}${op}
+WHALES / BIG MONEY (inferred from size): ${whaleTxt(px,A)}
 LAST 30 CLOSED CANDLES (o/h/l/c, oldest first): ${K.slice(-30).map(c=>[c.o,c.h,c.l,c.c].map(v=>+v.toFixed(2)).join('/')).join(' | ')}`;
 }
 async function llm(sys,msg){
@@ -178,18 +192,23 @@ async function llm(sys,msg){
       try{const j=JSON.parse(tx);t=(j.choices&&j.choices[0].message.content)||j.content||tx}catch(_){}
       if(t&&t.length>2)return t}catch(e){err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
   throw new Error(err||'empty reply')}
+function knownTP(R,L,p,px){const A=R.A,c=[...liqMap(R).map(q=>q.p),...srLv(R).map(q=>q.p),...R.zs.filter(z=>z.fresh&&z.d==(L?-1:1)).map(z=>L?z.lo:z.hi)];return c.some(v=>Math.abs(v-p)<=0.25*A&&(L?v>px:v<px))}
 async function smcAi(g,R,px,b){
   g.ai={v:'checking'};const L=g.side>0;
   try{
-    const sys='You are a strict ICT/SMC + order-flow trade reviewer. '+KB+'\nYou receive ALL data the trader sees. Judge the proposed scalp with the rules above. If the idea is right but levels are poor answer ADJUST with better entry/sl/tp using ONLY prices from the lists given (zones, liquidity, support/resistance). If the idea is wrong answer NOT_LOGICAL. Reply JSON only: {"verdict":"LOGICAL"|"ADJUST"|"NOT_LOGICAL","entry":number|null,"sl":number|null,"tp":number|null,"reason":"1-2 short sentences in Arabic naming the structure, zone, liquidity and flow evidence"}';
+    const sys='You are a strict ICT/SMC + order-flow + big-money reviewer. '+KB+'\nYou receive ALL data the trader sees. Decide:\n- NOT_LOGICAL ONLY if the DIRECTION is wrong (against structure/higher timeframe without MSS), the entry is in the wrong half of the range, or no valid zone exists.\n- ADJUST if the direction is right but entry zone, stop or TP1 is poor: choose entry inside ANY fresh zone from the ZONES list that matches the trade direction (you may pick a different zone than proposed); stop beyond that zone AND beyond the nearest same-side liquidity pool; TP1 exactly at a price from the LIQUIDITY / SUPPORT / RESISTANCE lists or the edge of an opposing zone. Use ONLY prices from the lists; no invented numbers.\n- LOGICAL if it is already good.\nBig-money data (large prints, walls in USD, book imbalance) must be used as evidence for or against. Reply JSON only: {"verdict":"LOGICAL"|"ADJUST"|"NOT_LOGICAL","entry":number|null,"sl":number|null,"tp":number|null,"reason":"2 short sentences in Arabic: which liquidity is targeted, why the stop is there, and what the big money shows"}';
     const msg=aiCtx(R,px)+`\nPROPOSED: ${L?'BUY':'SELL'} entry ${f2(g.entry)} (${g.st=='active'?'market':'limit'}), stop ${f2(g.sl)}, TP1 ${f2(g.tp)}, R:R ${g.rr.toFixed(2)}, zone ${g.zk} ${f2(g.zlo)}-${f2(g.zhi)}, shifts ${g.kinds}. Checks passed: ${g.checks.filter(c=>c.ok).map(c=>c.y).join('; ')}. Failed: ${g.checks.filter(c=>!c.ok).map(c=>c.n).join('; ')||'none'}.`;
-    const t=await llm(sys,msg),o=JSON.parse(t.match(/\{[\s\S]*\}/)[0]),vd=String(o.verdict).trim().toUpperCase(),why=String(o.reason||'').slice(0,280);
+    const t=await llm(sys,msg),o=JSON.parse(t.match(/\{[\s\S]*\}/)[0]),vd=String(o.verdict).trim().toUpperCase(),why=String(o.reason||'').slice(0,320);
     if(vd=='NOT_LOGICAL'){g.ai={v:'no',why};if(g.st=='pending'||g.st=='active'){SM.rej={k:g.k,side:L?'BUY':'SELL',why};smcEnd(g,'rejected')}}
-    else{let adj=false;
-      if(vd=='ADJUST'){const e=+o.entry,s=+o.sl,p=+o.tp,A=R.A,rk=Math.abs(e-s);
-        if([e,s,p].every(isFinite)&&(L?(s<e&&e<p&&e<=px+0.1*A):(s>e&&e>p&&e>=px-0.1*A))&&rk>=0.5*A&&rk<=4*A&&Math.abs(p-e)/rk>=1.2&&Math.abs(e-px)<=4*A&&e>=g.zlo-0.15*A&&e<=g.zhi+0.15*A&&(L?s<=g.zlo-0.1*A:s>=g.zhi+0.1*A)){
-          g.entry=e;g.sl=s;g.tp=p;g.rr=Math.abs(p-e)/rk;const act=L?px<=e:px>=e;g.st=act?'active':'pending';g.ta=act?Date.now():0;adj=true}}
-      g.ai={v:'ok',why:(adj?'تم تعديل المستويات: ':'')+(vd=='ADJUST'&&!adj?'(رُفض تعديل الذكاء الاصطناعي لأن الدخول خارج المنطقة أو الوقف ليس خلفها، فبقيت المستويات الأصلية) ':'')+why};
+    else{let adj=false,note='';
+      if(vd=='ADJUST'){const e=+o.entry,s=+o.sl,p=+o.tp,A=R.A,rk=Math.abs(e-s),en={OB:$('sm_zo').checked,FVG:$('sm_zf').checked,IFVG:$('sm_zi').checked};
+        const z=R.zs.find(z=>z.fresh&&en[z.kind]&&z.d==g.side&&e>=z.lo-0.15*A&&e<=z.hi+0.15*A&&(L?s<=z.lo-0.1*A:s>=z.hi+0.1*A));
+        const side=[e,s,p].every(isFinite)&&(L?(s<e&&e<p&&e<=px+0.1*A):(s>e&&e>p&&e>=px-0.1*A));
+        if(side&&z&&rk>=0.5*A&&rk<=4*A&&Math.abs(p-e)/rk>=1.2&&Math.abs(e-px)<=4*A&&knownTP(R,L,p,px)){
+          g.entry=e;g.sl=s;g.tp=p;g.rr=Math.abs(p-e)/rk;g.zk=z.kind;g.zlo=z.lo;g.zhi=z.hi;
+          const act=L?px<=e:px>=e;g.st=act?'active':'pending';g.ta=act?Date.now():0;adj=true}
+        else note='(\u0631\u064f\u0641\u0636 \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a: \u0627\u0644\u062f\u062e\u0648\u0644 \u062e\u0627\u0631\u062c \u0645\u0646\u0637\u0642\u0629 \u0635\u0627\u0644\u062d\u0629 \u0623\u0648 \u0627\u0644\u0648\u0642\u0641 \u0644\u064a\u0633 \u062e\u0644\u0641\u0647\u0627 \u0623\u0648 \u0627\u0644\u0647\u062f\u0641 \u0644\u064a\u0633 \u0639\u0646\u062f \u0645\u0633\u062a\u0648\u0649 \u0645\u0639\u0631\u0648\u0641) '}
+      g.ai={v:'ok',why:(adj?'\u062a\u0645 \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0645\u0633\u062a\u0648\u064a\u0627\u062a: ':'')+note+why};
       smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade}, AI${adj?' adjusted':''})`)}
   }catch(e){g.ai={v:'na',why:'AI error: '+e.message};smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade})`)}
   sigSave();
@@ -197,5 +216,5 @@ async function smcAi(g,R,px,b){
 $('ai_rd').onclick=async()=>{
   if(!SM.R||SM.k!=S.k)return;const R=SM.R,px=S.px||R.K[R.K.length-1].c,o=$('ai_out');
   o.textContent='⏳ AI is reading structure, liquidity and flow...';
-  const sys='You are an ICT/SMC and order-flow analyst. '+KB+'\nUse ONLY the data given. Reply in Arabic, short and structured: 1) الاتجاه (HH/HL/LH/LL وBOS/CHoCH/MSS) 2) أين السيولة فوق السعر وتحته 3) مناطق الشراء والبيع (OB/FVG/IFVG) ودعم/مقاومة وهل السعر في Premium أم Discount 4) تأكيد أو تعارض VWAP وMACD وتدفق الأوامر 5) السيناريو الأرجح: دخول ووقف وهدف أول من المستويات المعطاة فقط 6) ما يلغي السيناريو. If mixed, say there is no clear trade. Never promise profit.';
+  const sys='You are an ICT/SMC and order-flow analyst. '+KB+'\nUse ONLY the data given. Reply in Arabic, short and structured: 1) الاتجاه (HH/HL/LH/LL وBOS/CHoCH/MSS) 2) أين السيولة فوق السعر وتحته 3) مناطق الشراء والبيع (OB/FVG/IFVG) ودعم/مقاومة وهل السعر في Premium أم Discount 4) تأكيد أو تعارض VWAP وMACD، وماذا تفعل الأموال الكبيرة (صفقات كبيرة وأوامر معلقة بالدولار وهل هي حقيقية أم سحب) 5) السيناريو الأرجح: دخول ووقف وهدف أول من المستويات المعطاة فقط 6) ما يلغي السيناريو. If mixed, say there is no clear trade. Never promise profit.';
   try{o.textContent=await llm(sys,aiCtx(R,px))}catch(e){o.textContent='AI unavailable: '+e.message}};
