@@ -176,9 +176,9 @@ async function smcAi(g,R,px,b){
     if(vd=='NOT_LOGICAL'){g.ai={v:'no',why};if(g.st=='pending'||g.st=='active'){SM.rej={k:g.k,side:L?'BUY':'SELL',why};smcEnd(g,'rejected')}}
     else{let adj=false;
       if(vd=='ADJUST'){const e=+o.entry,s=+o.sl,p=+o.tp,A=R.A,rk=Math.abs(e-s);
-        if([e,s,p].every(isFinite)&&(L?(s<e&&e<p&&e<=px+0.1*A):(s>e&&e>p&&e>=px-0.1*A))&&rk>=0.5*A&&rk<=4*A&&Math.abs(p-e)/rk>=1.2&&Math.abs(e-px)<=4*A){
+        if([e,s,p].every(isFinite)&&(L?(s<e&&e<p&&e<=px+0.1*A):(s>e&&e>p&&e>=px-0.1*A))&&rk>=0.5*A&&rk<=4*A&&Math.abs(p-e)/rk>=1.2&&Math.abs(e-px)<=4*A&&e>=g.zlo-0.15*A&&e<=g.zhi+0.15*A&&(L?s<=g.zlo-0.1*A:s>=g.zhi+0.1*A)){
           g.entry=e;g.sl=s;g.tp=p;g.rr=Math.abs(p-e)/rk;const act=L?px<=e:px>=e;g.st=act?'active':'pending';g.ta=act?Date.now():0;adj=true}}
-      g.ai={v:'ok',why:(adj?'تم تعديل المستويات: ':'')+why};
+      g.ai={v:'ok',why:(adj?'تم تعديل المستويات: ':'')+(vd=='ADJUST'&&!adj?'(رُفض تعديل الذكاء الاصطناعي لأن الدخول خارج المنطقة أو الوقف ليس خلفها، فبقيت المستويات الأصلية) ':'')+why};
       smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade}, AI${adj?' adjusted':''})`)}
   }catch(e){g.ai={v:'na',why:'AI error: '+e.message};smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade})`)}
   sigSave();
