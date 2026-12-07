@@ -18,13 +18,20 @@ smcKl=async function(k,iv,lim){
 
 /* OB / IFVG checkboxes now also control which zones can be used as entries (FVG already did) */
 const _cand=smcCand;
-smcCand=function(R,d,o,px,hb){const z0=R.zs;R.zs=z0.filter(z=>z.kind=='OB'?$('sm_zo').checked:z.kind=='IFVG'?$('sm_zi').checked:true);try{return _cand(R,d,o,px,hb)}finally{R.zs=z0}};
+smcCand=function(R,d,o,px,hb){const z0=R.zs;R.zs=z0.filter(z=>z.kind=='OB'?$('sm_zo').checked:z.kind=='IFVG'?$('sm_zi').checked:true);let c;try{c=_cand(R,d,o,px,hb)}finally{R.zs=z0}
+  if(!c)return c;
+  /* rule 1: the setup needs a liquidity sweep OR a displacement impulse (not neither) */
+  if(!(c.checks[5].ok||c.checks[6].ok))return null;
+  /* rule 2: if an unswept stop pool sits just beyond the stop (within 0.6 ATR), move the stop behind it so it is not hunted first */
+  const A=R.A,L=d>0,q=liqMap(R).filter(x=>x.k=='liq'&&(L?x.p<c.sl&&c.sl-x.p<=0.6*A:x.p>c.sl&&x.p-c.sl<=0.6*A)).sort((a,b)=>L?a.p-b.p:b.p-a.p)[0];
+  if(q){const sl=L?q.p-0.15*A:q.p+0.15*A,rk=Math.abs(c.entry-sl),rr=Math.abs(c.tp-c.entry)/rk;if(rk<=3*A&&rr>=Math.max(1.2,o.rr*0.8)){c.sl=sl;c.risk=rk;c.rr=rr}}
+  return c};
 ['sm_zo','sm_zi'].forEach(i=>$(i).addEventListener('change',()=>smcRun()));
 $('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><button id="ai_rd">AI market read</button>');
 $('sm_lq').onchange=()=>smcDraw();
 $('sm_cv').insertAdjacentHTML('afterend','<div id="ai_out" class="d" dir="auto"></div>');
 
-/* liquidity map: stops (gold) + real orders (blue) */
+/* liquidity map: ONLY stop-liquidity the market hunts (unswept swing highs/lows, equal highs/lows, previous day and session extremes) */
 function liqMap(R){
   const K=R.K,A=R.A,n=K.length,px=S.px||K[n-1].c,out=[],H=[],L=[];
   for(const p of R.piv){let sw=false;
@@ -34,13 +41,17 @@ function liqMap(R){
     for(const v of a){const t=g[g.length-1];if(t&&v-t.mx<=0.25*A){t.c++;t.mx=v}else g.push({c:1,mn:v,mx:v})}
     for(const t of g)out.push({p:hs?t.mx:t.mn,k:'liq',w:t.c>1?3+t.c*0.5:1.5,type:t.c>1?(hs?'Equal highs x':'Equal lows x')+t.c:(hs?'Swing high':'Swing low')})};
   cl(H,true);cl(L,false);
-  const D={};for(const c of K){const d=Math.floor(c.t/864e5),o=D[d]||(D[d]={h:-1e18,l:1e18});o.h=Math.max(o.h,c.h);o.l=Math.min(o.l,c.l)}
-  const ds=Object.keys(D).map(Number).sort((a,b)=>a-b),T0=D[ds[ds.length-1]],P0=D[ds[ds.length-2]];
-  if(P0)out.push({p:P0.h,k:'liq',w:4,type:'Prev day high'},{p:P0.l,k:'liq',w:4,type:'Prev day low'});
-  if(T0)out.push({p:T0.h,k:'liq',w:2.5,type:'Day high'},{p:T0.l,k:'liq',w:2.5,type:'Day low'});
-  for(const w of Object.values(S.w||{}))out.push({p:w.l*S.tick,k:'flow',w:2.5+Math.min(1.5,w.q/(w.mx||w.q)),type:w.s=='b'?'Bid wall':'Ask wall'});
-  const P=prof();if(P)out.push({p:P.poc*S.tick,k:'flow',w:3.5,type:'POC'},{p:P.vah*S.tick,k:'flow',w:2,type:'VAH'},{p:P.val*S.tick,k:'flow',w:2,type:'VAL'});
-  for(const b of (S.blocks||[]).slice(0,8))out.push({p:b.p,k:'flow',w:2,type:b.buy?'Large buy':'Large sell'});
+  const un=(p,i,hs)=>{for(let j=i+1;j<n;j++)if(hs?K[j].h>p:K[j].l<p)return false;return true};
+  const ses=h=>h<7?'Asia':h<13?'London':'NY',G={},Dy={};
+  K.forEach((c,i)=>{const d=Math.floor(c.t/864e5),s=ses(new Date(c.t).getUTCHours());
+    for(const [M,k,nm] of [[G,d+s,s],[Dy,''+d,'Day']]){const o=M[k]||(M[k]={d,nm,hi:-1e18,lo:1e18,ih:0,il:0});if(c.h>o.hi){o.hi=c.h;o.ih=i}if(c.l<o.lo){o.lo=c.l;o.il=i}}});
+  const d0=Math.floor(K[n-1].t/864e5),s0=ses(new Date(K[n-1].t).getUTCHours());
+  for(const o of Object.values(G)){if(o.d<d0-1||(o.d==d0&&o.nm==s0))continue;
+    if(un(o.hi,o.ih,true))out.push({p:o.hi,k:'liq',w:3.5,type:o.nm+' high'});
+    if(un(o.lo,o.il,false))out.push({p:o.lo,k:'liq',w:3.5,type:o.nm+' low'})}
+  const dk=Object.keys(Dy).map(Number).sort((a,b)=>a-b),T0=Dy[dk[dk.length-1]],P0=Dy[dk[dk.length-2]];
+  if(P0){if(un(P0.hi,P0.ih,true))out.push({p:P0.hi,k:'liq',w:4.5,type:'Prev day high'});if(un(P0.lo,P0.il,false))out.push({p:P0.lo,k:'liq',w:4.5,type:'Prev day low'})}
+  if(T0)out.push({p:T0.hi,k:'liq',w:2.5,type:'Day high'},{p:T0.lo,k:'liq',w:2.5,type:'Day low'});
   for(const q of out)q.w=Math.min(10,q.w+out.filter(o=>o!==q&&Math.abs(o.p-q.p)<=0.3*A).length*0.7);
   return out.filter(q=>Math.abs(q.p-px)<=15*A).sort((a,b)=>a.p-b.p);
 }
@@ -54,11 +65,11 @@ function drawLiq(){
   const pd=(hi-lo)*0.06||1;hi+=pd;lo-=pd;
   const RX=W-64*kk,cw=RX/(V.length+3),X=i=>(i-s0)*cw+cw/2,Y=p=>H*(1-(p-lo)/(hi-lo));
   x.font=(10*kk)+'px monospace';x.textAlign='left';
-  if($('sm_lq').checked)for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi).sort((a,b)=>b.w-a.w).slice(0,9)){
-    const y=Y(q.p),col=q.k=='liq'?'#e0b341':'#5fb4ff';
+  if($('sm_lq').checked)for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi).sort((a,b)=>b.w-a.w).slice(0,10)){
+    const y=Y(q.p),col='#e0b341';
     x.globalAlpha=Math.min(1,0.3+q.w/9);x.strokeStyle=col;x.lineWidth=(0.8+q.w/3.5)*kk;x.setLineDash([2*kk,3*kk]);
     x.beginPath();x.moveTo(0,y);x.lineTo(RX,y);x.stroke();x.setLineDash([]);x.globalAlpha=1;
-    x.fillStyle=col;x.fillText(q.type+' '+f2(q.p)+' '+'★'.repeat(Math.min(5,Math.round(q.w/2))),4*kk,y-3*kk)}
+    x.fillStyle=col;x.fillText((q.p>V[V.length-1].c?'BSL ':'SSL ')+q.type+' '+f2(q.p)+' '+'★'.repeat(Math.min(5,Math.round(q.w/2))),4*kk,y-3*kk)}
   const st=Math.max(1,Math.round(V.length/5));x.fillStyle='#7f93b0';
   V.forEach((c,j)=>{if(j%st)return;const d=new Date(c.t).toISOString();x.fillText(d.substr(5,2)+'/'+d.substr(8,2)+' '+d.substr(11,5),Math.max(0,X(s0+j)-14*kk),H-3*kk)});
 }
