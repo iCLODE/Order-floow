@@ -1,9 +1,22 @@
-/* PATCH v2 - REPLACES the old patch.js completely (select all, paste this) */
-document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}</style>');
+/* PATCH v3 - REPLACES the old patch.js completely (select all, paste this)
+   - MACD removed from every rule / prompt
+   - Asia / London / New York session boxes (outline only)
+   - ForexFactory red-folder news banner: appears 10 min before, disappears 10 min after
+   - Signals are decided ONLY by the AI (indicators + footprint + liquidity + big money), medium-range scalping
+   - Win / loss statistics for AI trades */
+document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}#ai_st{margin-top:8px;font-size:12px}#ai_stat{margin-top:6px;font-size:12px}#ai_stat table{width:100%;margin-top:4px}#nw_bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:#2a0d10;border:1px solid #e5484d;color:#ffd7d9;padding:8px 14px;border-radius:8px;font:13px/1.6 system-ui,sans-serif;box-shadow:0 4px 18px #0008;max-width:92vw;text-align:center}</style>');
+document.body.insertAdjacentHTML('beforeend','<div id="nw_bar" hidden dir="auto"></div>');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* scalping limits used to sanity-check what the AI proposes */
+const SC={minRisk:0.5,maxRisk:2.5,minRR:1.3,maxTP:5,maxEntry:2.5,minConf:60,gap:90000,refresh:240000};
+
 /* remove heatmap + walls/log panels (walls are still computed in the background for liquidity + AI) */
 ['hm','wl'].forEach(i=>{$(i).closest('section').hidden=true});
 $('fp').closest('section').classList.add('fps');
 heat=function(){};
+/* hide any leftover MACD control in the page */
+document.querySelectorAll('label,button,option,th').forEach(e=>{if(/macd/i.test(e.textContent)&&e.textContent.length<40)e.hidden=true});
 
 /* candles with volume (for VWAP) */
 smcKl=async function(k,iv,lim){
@@ -16,20 +29,81 @@ smcKl=async function(k,iv,lim){
   throw new Error('no candle source reachable for '+k);
 };
 
-/* OB / IFVG checkboxes now also control which zones can be used as entries (FVG already did) */
-const _cand=smcCand;
-smcCand=function(R,d,o,px,hb){const z0=R.zs;R.zs=z0.filter(z=>z.kind=='OB'?$('sm_zo').checked:z.kind=='IFVG'?$('sm_zi').checked:true);let c;try{c=_cand(R,d,o,px,hb)}finally{R.zs=z0}
-  if(!c)return c;
-  /* rule 1: the setup needs a liquidity sweep OR a displacement impulse (not neither) */
-  if(!(c.checks[5].ok||c.checks[6].ok))return null;
-  /* rule 2: if an unswept stop pool sits just beyond the stop (within 0.6 ATR), move the stop behind it so it is not hunted first */
-  const A=R.A,L=d>0,q=liqMap(R).filter(x=>x.k=='liq'&&(L?x.p<c.sl&&c.sl-x.p<=0.6*A:x.p>c.sl&&x.p-c.sl<=0.6*A)).sort((a,b)=>L?a.p-b.p:b.p-a.p)[0];
-  if(q){const sl=L?q.p-0.15*A:q.p+0.15*A,rk=Math.abs(c.entry-sl),rr=Math.abs(c.tp-c.entry)/rk;if(rk<=3*A&&rr>=Math.max(1.2,o.rr*0.8)){c.sl=sl;c.risk=rk;c.rr=rr}}
-  return c};
+/* ================= SESSIONS (Asia / London / New York) ================= */
+/* local session hours follow each city's own clock, so daylight saving is handled automatically */
+const TZ={Asia:['Asia/Tokyo',9,18,'#5ea0ff'],London:['Europe/London',8,17,'#ffb347'],'New York':['America/New_York',8,17,'#ff7ab8']};
+const TF={},SCc={};
+for(const k in TZ)TF[k]=new Intl.DateTimeFormat('en-GB',{timeZone:TZ[k][0],weekday:'short',hour:'2-digit',hourCycle:'h23'});
+function inSes(nm,t){const hk=nm+Math.floor(t/36e5);if(hk in SCc)return SCc[hk];
+  const s=TF[nm].format(new Date(t)),h=+(s.match(/(\d{2})\s*$/)||s.match(/(\d{2})/)||[0,-1])[1],v=!/Sat|Sun/.test(s)&&h>=TZ[nm][1]&&h<TZ[nm][2];SCc[hk]=v;return v}
+function drawSes(x,K,s0,e1,X,Y,cw,kk,RX){
+  if(K.length>1&&K[K.length-1].t-K[K.length-2].t>=4*36e5)return;
+  let row=0;x.setLineDash([]);
+  for(const nm in TZ){row++;const col=TZ[nm][3];let st=-1;
+    const box=(a,b)=>{if(b<s0)return;let hi=-1e18,lo=1e18;for(let i=a;i<=b;i++){if(K[i].h>hi)hi=K[i].h;if(K[i].l<lo)lo=K[i].l}
+      const x0=Math.max(0,X(a)-cw/2),x1=Math.min(RX,X(b)+cw/2),y0=Y(hi),y1=Y(lo);if(x1<=x0)return;
+      x.globalAlpha=1;x.strokeStyle=col;x.lineWidth=1.6*kk;x.strokeRect(x0,y0,x1-x0,y1-y0);
+      x.fillStyle=col;x.fillText(nm+' open '+new Date(K[a].t).toISOString().substr(11,5)+'Z',x0+4*kk,y1-4*kk-(row-1)*12*kk)};
+    for(let i=Math.max(0,s0-200);i<=e1;i++){
+      const on=i<e1&&inSes(nm,K[i].t);
+      if(on&&st<0)st=i;
+      if(!on&&st>=0){box(st,i-1);st=-1}}}
+  x.globalAlpha=1}
+function openNow(){const t=Date.now();return Object.keys(TZ).filter(n=>inSes(n,t))}
+
+/* ================= NEWS (ForexFactory red folders) ================= */
+/* forexfactory.com/calendar cannot be read from a browser page (no CORS); its official weekly JSON export is used instead.
+   Times come as exact timestamps with offset and are shown in THIS device's local time. */
+const NW={ev:[],t:0,err:''};
+try{const c=JSON.parse(localStorage.getItem('nw_cache')||'null');if(c&&Date.now()-c.t<6*36e5){NW.ev=c.ev;NW.t=c.t}}catch(_){}
+async function nwLoad(){
+  const base='https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+  for(const u of [base,'https://api.allorigins.win/raw?url='+encodeURIComponent(base),'https://corsproxy.io/?'+encodeURIComponent(base)]){
+    const c=new AbortController(),to=setTimeout(()=>c.abort(),15000);
+    try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!Array.isArray(j))throw new Error('bad feed');
+      NW.ev=j.filter(e=>String(e.impact).toLowerCase()=='high').map(e=>({t:Date.parse(e.date),c:e.country,n:e.title,f:e.forecast,p:e.previous})).filter(e=>isFinite(e.t)).sort((a,b)=>a.t-b.t);
+      NW.t=Date.now();NW.err='';try{localStorage.setItem('nw_cache',JSON.stringify({t:NW.t,ev:NW.ev}))}catch(_){}return true}
+    catch(e){NW.err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
+  return false}
+function nwActive(now){return NW.ev.filter(e=>now>=e.t-6e5&&now<=e.t+6e5)}
+function nwBlock(){return nwActive(Date.now()).length>0}
+function nwTick(){const now=Date.now(),a=nwActive(now),b=$('nw_bar');if(!b)return;
+  if(!a.length){b.hidden=true;return}
+  b.hidden=false;
+  b.innerHTML=a.map(e=>{const d=e.t-now,m=Math.floor(Math.abs(d)/6e4),s=Math.floor(Math.abs(d)%6e4/1e3),tm=new Date(e.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    return `🔴 <b>${esc(e.c)}</b> ${esc(e.n)} - ${tm} - ${d>0?'in '+m+'m '+s+'s':'released '+m+'m '+s+'s ago'}${e.f||e.p?` (forecast ${esc(e.f||'-')}, previous ${esc(e.p||'-')})`:''}`}).join('<br>')}
+setInterval(nwTick,1000);
+(async()=>{while(1){const ok=await nwLoad();await new Promise(r=>setTimeout(r,ok?30*6e4:2*6e4))}})();
+
+/* ================= WIN / LOSS STATISTICS ================= */
+const ST={a:[]};
+try{ST.a=JSON.parse(localStorage.getItem('ai_stats_v1')||'[]')}catch(_){}
+function stSave(){try{localStorage.setItem('ai_stats_v1',JSON.stringify(ST.a.slice(-300)))}catch(_){}}
+function stRender(){const el=$('ai_stat');if(!el)return;
+  const w=ST.a.filter(x=>x.r=='W').length,l=ST.a.filter(x=>x.r=='L').length,n=w+l,net=ST.a.reduce((t,x)=>t+(x.r=='W'?x.R:-1),0);
+  const rows=ST.a.slice(-8).reverse().map(x=>`<tr><td>${new Date(x.t).toLocaleString([],{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.k)}</td><td>${x.s}</td><td>${x.e}</td><td class="${x.r=='W'?'g':'r'}">${x.r=='W'?'+'+x.R.toFixed(2)+'R':'-1R'}</td></tr>`).join('');
+  el.innerHTML=`<b>AI trades:</b> ✅ ${w} wins | ❌ ${l} losses | win rate ${n?Math.round(w/n*100):0}% | net ${net>=0?'+':''}${net.toFixed(2)}R <button id="ai_rs">reset</button>`+(rows?`<table><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Result</th></tr>${rows}</table>`:'');
+  $('ai_rs').onclick=()=>{if(confirm('Reset win/loss statistics?')){ST.a=[];stSave();stRender()}}}
+function recStat(g,r){
+  if(!g||!g.entry||g.st=='pending')return;
+  const s=String(r==null?'':(typeof r=='object'?(r.res||r.r||r.st||''):r)).toLowerCase();let res=null;
+  if(/\b(tp\d?|win|won|target|profit)/.test(s))res='W';else if(/\b(sl|stop|loss|lost)/.test(s))res='L';
+  else if(g.st=='active'&&S.px){const L=g.side>0;if(L?S.px>=g.tp:S.px<=g.tp)res='W';else if(L?S.px<=g.sl:S.px>=g.sl)res='L'}
+  if(!res)return;
+  const id=[g.k,g.side,g.entry,g.sl,g.tp,g.ta||0].join('|');if(ST.a.some(x=>x.id==id))return;
+  ST.a.push({id,t:Date.now(),k:g.k,s:g.side>0?'BUY':'SELL',e:+(+g.entry).toFixed(2),r:res,R:res=='W'?Math.abs(g.tp-g.entry)/Math.abs(g.entry-g.sl):1});stSave();stRender()}
+const _end=smcEnd;
+smcEnd=function(g,r){try{recStat(g,r)}catch(e){console.error(e)}
+  try{if(AP.plan&&g&&Math.abs(AP.plan.entry-g.entry)<1e-9)AP.plan.done=true}catch(_){}
+  return _end.apply(this,arguments)};
+
+/* ================= UI ================= */
 ['sm_zo','sm_zi'].forEach(i=>$(i).addEventListener('change',()=>smcRun()));
-$('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><button id="ai_rd">AI market read</button>');
+$('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ss" checked>Sessions</label><button id="ai_rd">AI market read</button>');
 $('sm_lq').onchange=()=>smcDraw();
-$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_out" class="d" dir="auto"></div>');
+$('sm_ss').onchange=()=>smcDraw();
+$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_st" class="d" dir="auto"></div><div id="ai_stat" class="d" dir="auto"></div><div id="ai_out" class="d" dir="auto"></div>');
+stRender();
 
 /* liquidity map: ONLY stop-liquidity the market hunts (unswept swing highs/lows, equal highs/lows, previous day and session extremes) */
 function liqMap(R){
@@ -65,6 +139,7 @@ function drawLiq(){
   const pd=(hi-lo)*0.06||1;hi+=pd;lo-=pd;
   const RX=W-64*kk,cw=RX/(V.length+3),X=i=>(i-s0)*cw+cw/2,Y=p=>H*(1-(p-lo)/(hi-lo));
   x.font=(10*kk)+'px monospace';x.textAlign='left';
+  if($('sm_ss')&&$('sm_ss').checked)try{drawSes(x,K,s0,e1,X,Y,cw,kk,RX)}catch(e){console.error(e)}
   if($('sm_lq').checked){const used=[];
     for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi).sort((a,b)=>b.w-a.w).slice(0,10)){
       const y=Y(q.p),col='#e0b341';
@@ -112,7 +187,7 @@ options=function(){
    row('Taker buy/sell',r.tkr==null?'-':`<b class="${r.tkr>=1?'g':'r'}">${r.tkr.toFixed(2)}</b>`,r.tkr==null?'':r.tkr>1.1?'aggressive buying':r.tkr<0.9?'aggressive selling':'balanced')+'</table>';
 };
 
-/* ---------- AI: taught ICT / SMC rules + all page data ---------- */
+/* ---------- AI: taught ICT / SMC / footprint rules + all page data (NO MACD) ---------- */
 const KB=`DEFINITIONS (use exactly these):
 - Swing high/low: candle whose high/low is the extreme of N candles on both sides. Trend: HH+HL = uptrend, LH+LL = downtrend, mixed = range. Higher timeframe trend outranks lower.
 - BOS: close beyond the last swing in trend direction (continuation). CHoCH: first close beyond the last opposite swing (possible reversal). MSS: CHoCH with displacement (large impulse candles), the strongest reversal signal.
@@ -121,17 +196,26 @@ const KB=`DEFINITIONS (use exactly these):
 - FVG: three-candle gap, candle1 high < candle3 low (bullish) or candle1 low > candle3 high (bearish); price tends to return to fill it. IFVG: an FVG price closed through, so it flips role (broken bullish FVG becomes bearish resistance and vice versa).
 - Premium/discount: split the dealing range at 50%. BUY zone = discount (below 50%) with a bullish OB/FVG; SELL zone = premium (above 50%) with a bearish OB/FVG. Never buy in premium or sell in discount.
 - Support/resistance: levels with 2+ touches; broken resistance becomes support and vice versa.
-- VWAP = session fair price: above = buyers control, below = sellers; a pullback to VWAP in trend direction adds confluence. MACD: histogram rising and line above signal = bullish momentum; divergence (price HH but MACD lower high) warns of reversal. MACD is only confirmation, never the reason for a trade.
+- VWAP = session fair price: above = buyers control, below = sellers; a pullback to VWAP in trend direction adds confluence. EMA50 = dynamic trend filter.
+- Footprint: delta = aggressive buy volume minus aggressive sell volume per candle / price level. Stacked buy imbalances (buy volume >= 3x the sell volume one level below) show aggressive buyers; stacked sell imbalances the opposite. Absorption = heavy volume at a level with little price progress (a reversal clue at a zone). Delta divergence = price makes a new extreme but delta does not confirm (weak move). Delta agreeing with the move = real participation.
 - Candles: doji = indecision; hammer / long lower wick at a buy zone = rejection; shooting star / long upper wick at a sell zone = rejection; engulfing = momentum shift; marubozu = displacement; inside bar = compression.
-VALID LONG: uptrend or bullish MSS on the trading timeframe, price in discount, entry at a fresh bullish OB/FVG/IFVG-support, sell-side sweep before, SL beyond the zone AND beyond the nearest sell-side pool, TP1 at the nearest buy-side pool, R:R >= 1.5, order flow not clearly bearish (delta, walls, large trades, funding/OI). SHORT is the mirror image.
-REJECT when: against the higher timeframe without MSS, entry in the wrong half of the range, zone already mitigated, SL inside an obvious liquidity pool (it will be hunted), TP beyond a closer opposing wall/level, MACD+VWAP+flow all against, or no clear structure. When unsure, say there is no trade.
+VALID LONG: uptrend or bullish MSS on the trading timeframe, price in discount, entry at a fresh bullish OB/FVG/IFVG-support, sell-side sweep before, SL beyond the zone AND beyond the nearest sell-side pool, TP1 at the nearest buy-side pool, R:R >= 1.3, footprint / order flow not clearly bearish (delta, imbalances, walls, large trades, funding/OI). SHORT is the mirror image.
+REJECT when: against the higher timeframe without MSS, entry in the wrong half of the range, zone already mitigated, SL inside an obvious liquidity pool (it will be hunted), TP beyond a closer opposing wall/level, VWAP + footprint + flow all against, red news within 10 minutes, or no clear structure. When unsure, say there is no trade.
 BIG MONEY (whales/institutions cannot be identified by name; infer from SIZE only): large prints = aggressive big orders; a standing bid/ask wall that absorbs trades without price moving = absorption (real); a wall that disappears without fills = spoof/fake; bid-heavy resting book with buyers lifting = support, ask-heavy = resistance; big buys/sells must agree with the structure bias to count; rising open interest with price shows new positions, falling shows closing. Only the visible order-book depth is seen (no hidden/iceberg orders). Treat all of this as probabilistic evidence, never as certainty.`;
+const SCALP=`
+SCALP RULES (medium-range scalping = holding from several minutes up to about 2 hours on the selected timeframe):
+- Entry: limit inside a fresh OB / FVG / IFVG that matches the direction (or at market if price is already inside it), at most ${SC.maxEntry} ATR away from price.
+- Stop: beyond the zone AND beyond the nearest same-side liquidity pool / swing; distance from entry ${SC.minRisk} to ${SC.maxRisk} ATR.
+- TP1: a price taken EXACTLY from the LIQUIDITY / SUPPORT / RESISTANCE lists or the edge of an opposing zone, ${SC.minRR} to ${SC.maxTP} ATR from entry, never beyond a closer opposing wall or level. R:R at least ${SC.minRR} (prefer 1.8 or more).
+- Confirmation: use the footprint (delta, stacked imbalances, absorption at the zone, delta divergence), large prints, walls, funding / OI, VWAP and the higher timeframe. Prefer setups after a liquidity sweep or a displacement.
+- Do NOT trade: within 10 minutes before or after red news, against the higher timeframe without MSS, in the wrong half of the dealing range, in the middle of the range without a zone, or when the evidence conflicts. Most of the time the right answer is NONE: quality over quantity.
+- Do not repeat a setup that just lost; look at RECENT AI TRADES.`;
 const emaS=(a,n)=>{const k=2/(n+1),o=[];let e=a[0];for(const v of a){e=v*k+e*(1-k);o.push(e)}return o};
 function indTxt(K,px,A){
-  const c=K.map(x=>x.c),n=c.length-1,e12=emaS(c,12),e26=emaS(c,26),m=e12.map((v,i)=>v-e26[i]),sg=emaS(m,9),h=m.map((v,i)=>v-sg[i]),day=Math.floor(K[n].t/864e5);
+  const c=K.map(x=>x.c),n=c.length-1,day=Math.floor(K[n].t/864e5);
   let pv=0,vv=0,hv=false;for(const q of K){if(Math.floor(q.t/864e5)!=day)continue;const w=q.v>0?q.v:1;if(q.v>0)hv=true;pv+=(q.h+q.l+q.c)/3*w;vv+=w}
   const vw=pv/vv,e50=emaS(c,50)[n];
-  return `MACD(12,26,9): line ${m[n].toFixed(2)} signal ${sg[n].toFixed(2)} histogram ${h[n].toFixed(2)} (${h[n]>h[n-1]?'rising':'falling'}; line ${m[n]>sg[n]?'above':'below'} signal and ${m[n]>0?'above':'below'} zero; histogram 3 candles ago ${h[n-3].toFixed(2)}). Session VWAP${hv?'':' (no volume, equal-weighted)'} ${f2(vw)}: price ${px>vw?'above':'below'} by ${(Math.abs(px-vw)/A).toFixed(1)} ATR. EMA50 ${f2(e50)}: price ${px>e50?'above':'below'}.`}
+  return `Session VWAP${hv?'':' (no volume, equal-weighted)'} ${f2(vw)}: price ${px>vw?'above':'below'} by ${(Math.abs(px-vw)/A).toFixed(1)} ATR. EMA50 ${f2(e50)}: price ${px>e50?'above':'below'}.`}
 function cName(c,p){const r=c.h-c.l||1e-9,b=Math.abs(c.c-c.o),u=c.h-Math.max(c.o,c.c),l=Math.min(c.o,c.c)-c.l,up=c.c>=c.o;
   if(p&&b>0&&c.h<=p.h&&c.l>=p.l)return 'inside bar';
   if(p&&up&&p.c<p.o&&c.c>=p.o&&c.o<=p.c&&b>Math.abs(p.c-p.o))return 'bullish engulfing';
@@ -145,6 +229,14 @@ function cName(c,p){const r=c.h-c.l||1e-9,b=Math.abs(c.c-c.o),u=c.h-Math.max(c.o
 function swTxt(R){let h=null,l=null;for(const q of R.piv){if(q.t=='H'){q.g=h==null?'H':q.p>h?'HH':'LH';h=q.p}else{q.g=l==null?'L':q.p>l?'HL':'LL';l=q.p}}
   return R.piv.slice(-8).map(q=>`${q.g} ${f2(q.p)} (${R.n-1-q.i} candles ago)`).join(', ')}
 function srLv(R){const a=R.piv.map(p=>p.p).sort((x,y)=>x-y),g=[];for(const v of a){const t=g[g.length-1];if(t&&v-t.mx<=0.25*R.A){t.c++;t.mx=v;t.s+=v}else g.push({c:1,mx:v,s:v})}return g.filter(t=>t.c>=2).map(t=>({p:t.s/t.c,c:t.c}))}
+/* footprint of the last 6 candles: buy/sell volume, delta, heaviest level, diagonal imbalances, cumulative delta */
+function fpTxt(){
+  const ks=Object.keys(S.can).map(Number).sort((a,b)=>b-a).slice(0,6).reverse();if(!ks.length)return 'no data';let cum=0;
+  const rows=ks.map(k=>{const lv=S.can[k];let s=0,b=0,mx=0,mp=0,bi=0,si=0;const ls=Object.keys(lv).map(Number).sort((a,b)=>a-b);
+    for(const l of ls){const sv=lv[l][0],bv=lv[l][1];s+=sv;b+=bv;if(sv+bv>mx){mx=sv+bv;mp=l}
+      const lo=lv[l-1],up=lv[l+1];if(lo&&bv>0&&bv>=3*lo[0])bi++;if(up&&sv>0&&sv>=3*up[1])si++}
+    cum+=b-s;return `${new Date(k*1000).toISOString().substr(11,5)} buy ${f(b)} sell ${f(s)} delta ${f(b-s)} heaviest level ${(mp*S.tick).toFixed(dec())} buy-imbalances ${bi} sell-imbalances ${si}`});
+  return rows.join(' | ')+` | cumulative delta ${f(cum)}`}
 function whaleTxt(px,A){
   const m=merged(),lv=s=>[...m[s]].map(([l,q])=>({p:l*S.tick,usd:l*S.tick*q})).filter(o=>Math.abs(o.p-px)<=6*A),sum=a=>a.reduce((t,o)=>t+o.usd,0);
   const bi=lv('b'),ak=lv('a'),tp=a=>a.slice().sort((x,y)=>y.usd-x.usd).slice(0,5).map(o=>`${f2(o.p)} $${f(o.usd/1000)}K`).join('; ')||'none',bT=sum(bi),aT=sum(ak);
@@ -163,13 +255,15 @@ function aiCtx(R,px){
   const W=K.slice(-100),rh=Math.max(...W.map(c=>c.h)),rl=Math.min(...W.map(c=>c.l)),pct=(px-rl)/(rh-rl)*100;
   const cn=K.slice(-6).map((c,i,a)=>cName(c,a[i-1]||K[n-7])).join(', ');
   const T=({XAU:'XAUUSD',NDX:'NASDAQ100',BTC:'BTCUSD'})[S.k],t=T&&TD[T]&&!TD[T].err?TD[T]:null,P=prof();
-  const fp=Object.keys(S.can).map(Number).sort((a,b)=>b-a).slice(0,3).map(k=>{let s=0,b=0;for(const l in S.can[k]){s+=S.can[k][l][0];b+=S.can[k][l][1]}return `${new Date(k*1000).toISOString().substr(11,5)} sell ${f(s)} buy ${f(b)} delta ${f(b-s)}`}).join(' | ')||'no data';
   const wl=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,5).map(w=>`${w.s=='b'?'bid':'ask'} wall ${(w.l*S.tick).toFixed(dec())} size ${f(w.q)} age ${((Date.now()-w.t)/1000)|0}s`).join('; ')||'none';
   let bu=0,se=0;S.blocks.forEach(b=>b.buy?bu+=b.usd:se+=b.usd);
   const x=dxRead(),dv=x?`Derivatives (PAXG perp): funding ${x.fr.toFixed(4)}%/8h, OI 3h ${x.oc==null?'n/a':x.oc.toFixed(2)+'%'}, long/short ${x.lsr??'n/a'}, taker buy/sell ${x.tkr??'n/a'}; ${x.rd}.`:'';
   const op=SYM[S.k].opt?` Options flow: bullish $${f((S.tot.bC+S.tot.sP)/1000)}K vs bearish $${f((S.tot.bP+S.tot.sC)/1000)}K.`:'';
   const ev=R.ev.slice(-5).map(e=>`${e.k} ${e.d>0?'up':'down'} at ${f2(e.lvl)} (${n-1-e.i} candles ago)`).join('; ');
-  return `Symbol ${S.k}, timeframe ${SM.iv}, price ${f2(px)}, ATR ${f2(A)}.
+  const now=Date.now(),nx=NW.ev.filter(e=>e.t>now-6e5&&e.t<now+3*36e5).slice(0,4).map(e=>`${e.c} ${e.n} ${e.t>now?'in '+Math.round((e.t-now)/6e4)+' min':'released '+Math.round((now-e.t)/6e4)+' min ago'}`).join('; ')||'none in the next 3 hours';
+  const rec=ST.a.slice(-5).map(q=>`${q.s} ${q.e} ${q.r=='W'?'WIN':'LOSS'}`).join('; ')||'none yet';
+  return `Symbol ${S.k}, timeframe ${SM.iv}, price ${f2(px)}, ATR ${f2(A)}. UTC now ${new Date().toISOString().substr(0,16)}Z. Sessions open now: ${openNow().join(', ')||'none'}.
+RED NEWS: ${nx}${nwBlock()?' (INSIDE THE 10-MINUTE NEWS WINDOW: answer NONE)':''}.
 STRUCTURE: trading-timeframe trend ${R.tr>0?'bullish':R.tr<0?'bearish':'neutral'}, higher timeframe ${SM.hb>0?'bullish':SM.hb<0?'bearish':'neutral'}. Swings (oldest first, labelled HH/HL/LH/LL): ${swTxt(R)}. Recent breaks: ${ev}.
 DEALING RANGE (last 100 candles): ${f2(rl)} - ${f2(rh)}, equilibrium ${f2((rl+rh)/2)}, price at ${pct.toFixed(0)}% (${pct<50?'DISCOUNT: buy zone side':'PREMIUM: sell zone side'}).
 ZONES (fresh): ${zn}
@@ -179,8 +273,9 @@ LIQUIDITY BELOW: ${bl}
 INDICATORS: ${indTxt(K,px,A)}
 LAST 6 CANDLES (oldest first): ${cn}.
 TREND DASHBOARD: ${t?`1H ${t.H.st}, 4H ${t.H4.st}, 1D ${t.D.st} (1 up, -1 down, 0 range), RSI1D ${t.D.rsi.toFixed(0)}, prev day H/L ${f2(t.pdH)}/${f2(t.pdL)}, daily ATR ${f2(t.a)}`:'unavailable'}.
-ORDER FLOW (last 3 candles, all exchanges): ${fp}. Volume profile: ${P?`POC ${(P.poc*S.tick).toFixed(dec())}, value area ${(P.val*S.tick).toFixed(dec())}-${(P.vah*S.tick).toFixed(dec())}`:'n/a'}. Live walls: ${wl}. Large trades: buys $${f(bu/1000)}K vs sells $${f(se/1000)}K. ${dv}${op}
+FOOTPRINT (last 6 candles, all exchanges, oldest first): ${fpTxt()}. Volume profile: ${P?`POC ${(P.poc*S.tick).toFixed(dec())}, value area ${(P.val*S.tick).toFixed(dec())}-${(P.vah*S.tick).toFixed(dec())}`:'n/a'}. Live walls: ${wl}. Large trades: buys $${f(bu/1000)}K vs sells $${f(se/1000)}K. ${dv}${op}
 WHALES / BIG MONEY (inferred from size): ${whaleTxt(px,A)}
+RECENT AI TRADES: ${rec}.
 LAST 30 CLOSED CANDLES (o/h/l/c, oldest first): ${K.slice(-30).map(c=>[c.o,c.h,c.l,c.c].map(v=>+v.toFixed(2)).join('/')).join(' | ')}`;
 }
 async function llm(sys,msg){
@@ -193,28 +288,64 @@ async function llm(sys,msg){
       if(t&&t.length>2)return t}catch(e){err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
   throw new Error(err||'empty reply')}
 function knownTP(R,L,p,px){const A=R.A,c=[...liqMap(R).map(q=>q.p),...srLv(R).map(q=>q.p),...R.zs.filter(z=>z.fresh&&z.d==(L?-1:1)).map(z=>L?z.lo:z.hi)];return c.some(v=>Math.abs(v-p)<=0.25*A&&(L?v>px:v<px))}
+
+/* ================= AI SIGNAL ENGINE: the AI is the only decision maker ================= */
+const AP={plan:null,key:'',t:0,busy:false,tErr:0,err:''};
+function apKey(R){return S.k+'|'+SM.iv+'|'+R.K[R.K.length-1].t}
+function apNeed(R){if(AP.busy||nwBlock())return false;const now=Date.now();if(now-AP.t<SC.gap||now-AP.tErr<6e4)return false;return AP.key!=apKey(R)||now-AP.t>SC.refresh}
+async function aiPlan(R,px){
+  const A=R.A;
+  const sys='You are an expert SCALPING trader using ICT/SMC + footprint order-flow + big-money analysis. '+KB+SCALP+'\nYou receive ALL the data the trader sees. YOU are the only decision maker: no rule engine stands behind you. Decide whether a high-probability medium-range scalp exists RIGHT NOW. Use ONLY prices from the data. Reply with JSON only (no markdown): {"analysis":"max 4 short lines in English: structure, liquidity, zone, footprint/flow","decision":"BUY"|"SELL"|"NONE","entry":number|null,"sl":number|null,"tp":number|null,"confidence":0-100,"reason":"2-3 short sentences in Arabic: which liquidity is targeted, why the stop is there, what footprint and big money show (or why there is no trade)"}';
+  const t=await llm(sys,aiCtx(R,px)),m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('no JSON in reply');
+  const o=JSON.parse(m[0]),dc=String(o.decision||'').trim().toUpperCase(),why=String(o.reason||'').slice(0,320),conf=+o.confidence||0;
+  if(dc!='BUY'&&dc!='SELL')return{side:0,why,conf};
+  const L=dc=='BUY',e=+o.entry,s=+o.sl,p=+o.tp,rk=Math.abs(e-s),rw=Math.abs(p-e);
+  const bad=!(e>0&&s>0&&p>0)?'invalid numbers':!(L?(s<e&&e<p):(s>e&&e>p))?'levels in wrong order':
+    conf<SC.minConf?'confidence below '+SC.minConf:
+    !(L?e<=px+0.1*A:e>=px-0.1*A)?'entry on the wrong side of price':
+    Math.abs(e-px)>SC.maxEntry*A?'entry too far from price':
+    rk<SC.minRisk*A||rk>SC.maxRisk*A?'stop distance outside scalp range':
+    rw/rk<SC.minRR?'R:R too low':rw>SC.maxTP*A?'target too far for a scalp':
+    !knownTP(R,L,p,px)?'target is not at a known level':'';
+  if(bad)return{side:0,why,conf,rej:bad};
+  return{side:L?1:-1,entry:e,sl:s,tp:p,conf,why,rk,rr:rw/rk}}
+async function apRun(R,px){
+  AP.busy=true;AP.t=Date.now();const key=apKey(R),k=S.k,iv=SM.iv;apStatus();
+  try{const o=await aiPlan(R,px);if(S.k!=k)return;AP.plan=Object.assign(o,{k,iv,key,at:Date.now(),done:false});AP.key=key;AP.err=''}
+  catch(e){AP.tErr=Date.now();AP.err=e.message}
+  finally{AP.busy=false;apStatus();try{smcRun()}catch(_){}}}
+/* the page asks for a candidate per direction: it now comes ONLY from the AI plan */
+smcCand=function(R,d,o,px,hb){
+  if(!R||!R.K||R.K.length<60)return null;
+  const g=SIG.cur[sk()],live=g&&(g.st=='pending'||g.st=='active');
+  if(!live&&apNeed(R))apRun(R,px);
+  const P=AP.plan,A=R.A;
+  if(!P||P.done||!P.side||P.side!=d||P.k!=S.k||P.iv!=SM.iv||Date.now()-P.at>20*6e4||(!live&&nwBlock()))return null;
+  if(d>0?(px<=P.sl||px>=P.tp):(px>=P.sl||px<=P.tp))return null;
+  if(Math.abs(P.entry-px)>SC.maxEntry*A*1.5)return null;
+  const z=R.zs.find(z=>z.fresh&&z.d==d&&P.entry>=z.lo-0.15*A&&P.entry<=z.hi+0.15*A);
+  const nm=['Structure / trend','Premium-Discount','Fresh zone','Liquidity target','Sweep / displacement','Footprint & flow','Big money','R:R >= 1.5'];
+  return{entry:P.entry,sl:P.sl,tp:P.tp,risk:P.rk,rr:P.rr,zk:z?z.kind:'AI',zlo:z?z.lo:P.entry-0.1*A,zhi:z?z.hi:P.entry+0.1*A,kinds:'AI',grade:'AI '+P.conf+'%',aiWhy:P.why,
+    checks:nm.map((n,i)=>({n,y:n+' (AI approved)',ok:i==7?P.rr>=1.5:true}))}};
+/* no second review: the AI already decided, just attach its reasoning to the signal */
 async function smcAi(g,R,px,b){
-  g.ai={v:'checking'};const L=g.side>0;
-  try{
-    const sys='You are a strict ICT/SMC + order-flow + big-money reviewer. '+KB+'\nYou receive ALL data the trader sees. Decide:\n- NOT_LOGICAL ONLY if the DIRECTION is wrong (against structure/higher timeframe without MSS), the entry is in the wrong half of the range, or no valid zone exists.\n- ADJUST if the direction is right but entry zone, stop or TP1 is poor: choose entry inside ANY fresh zone from the ZONES list that matches the trade direction (you may pick a different zone than proposed); stop beyond that zone AND beyond the nearest same-side liquidity pool; TP1 exactly at a price from the LIQUIDITY / SUPPORT / RESISTANCE lists or the edge of an opposing zone. Use ONLY prices from the lists; no invented numbers.\n- LOGICAL if it is already good.\nBig-money data (large prints, walls in USD, book imbalance) must be used as evidence for or against. Reply JSON only: {"verdict":"LOGICAL"|"ADJUST"|"NOT_LOGICAL","entry":number|null,"sl":number|null,"tp":number|null,"reason":"2 short sentences in Arabic: which liquidity is targeted, why the stop is there, and what the big money shows"}';
-    const msg=aiCtx(R,px)+`\nPROPOSED: ${L?'BUY':'SELL'} entry ${f2(g.entry)} (${g.st=='active'?'market':'limit'}), stop ${f2(g.sl)}, TP1 ${f2(g.tp)}, R:R ${g.rr.toFixed(2)}, zone ${g.zk} ${f2(g.zlo)}-${f2(g.zhi)}, shifts ${g.kinds}. Checks passed: ${g.checks.filter(c=>c.ok).map(c=>c.y).join('; ')}. Failed: ${g.checks.filter(c=>!c.ok).map(c=>c.n).join('; ')||'none'}.`;
-    const t=await llm(sys,msg),o=JSON.parse(t.match(/\{[\s\S]*\}/)[0]),vd=String(o.verdict).trim().toUpperCase(),why=String(o.reason||'').slice(0,320);
-    if(vd=='NOT_LOGICAL'){g.ai={v:'no',why};if(g.st=='pending'||g.st=='active'){SM.rej={k:g.k,side:L?'BUY':'SELL',why};smcEnd(g,'rejected')}}
-    else{let adj=false,note='';
-      if(vd=='ADJUST'){const e=+o.entry,s=+o.sl,p=+o.tp,A=R.A,rk=Math.abs(e-s),en={OB:$('sm_zo').checked,FVG:$('sm_zf').checked,IFVG:$('sm_zi').checked};
-        const z=R.zs.find(z=>z.fresh&&en[z.kind]&&z.d==g.side&&e>=z.lo-0.15*A&&e<=z.hi+0.15*A&&(L?s<=z.lo-0.1*A:s>=z.hi+0.1*A));
-        const side=[e,s,p].every(isFinite)&&(L?(s<e&&e<p&&e<=px+0.1*A):(s>e&&e>p&&e>=px-0.1*A));
-        if(side&&z&&rk>=0.5*A&&rk<=4*A&&Math.abs(p-e)/rk>=1.2&&Math.abs(e-px)<=4*A&&knownTP(R,L,p,px)){
-          g.entry=e;g.sl=s;g.tp=p;g.rr=Math.abs(p-e)/rk;g.zk=z.kind;g.zlo=z.lo;g.zhi=z.hi;
-          const act=L?px<=e:px>=e;g.st=act?'active':'pending';g.ta=act?Date.now():0;adj=true}
-        else note='(\u0631\u064f\u0641\u0636 \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a: \u0627\u0644\u062f\u062e\u0648\u0644 \u062e\u0627\u0631\u062c \u0645\u0646\u0637\u0642\u0629 \u0635\u0627\u0644\u062d\u0629 \u0623\u0648 \u0627\u0644\u0648\u0642\u0641 \u0644\u064a\u0633 \u062e\u0644\u0641\u0647\u0627 \u0623\u0648 \u0627\u0644\u0647\u062f\u0641 \u0644\u064a\u0633 \u0639\u0646\u062f \u0645\u0633\u062a\u0648\u0649 \u0645\u0639\u0631\u0648\u0641) '}
-      g.ai={v:'ok',why:(adj?'\u062a\u0645 \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0645\u0633\u062a\u0648\u064a\u0627\u062a: ':'')+note+why};
-      smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade}, AI${adj?' adjusted':''})`)}
-  }catch(e){g.ai={v:'na',why:'AI error: '+e.message};smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade})`)}
-  sigSave();
-}
+  const L=g.side>0,P=AP.plan;
+  g.ai={v:'ok',why:(P&&P.why)||g.aiWhy||''};
+  smcNote(`${g.k} ${L?'BUY':'SELL'} ${g.st=='active'?'now':'limit'} ${f2(g.entry)} SL ${f2(g.sl)} TP1 ${f2(g.tp)} (${g.grade})`);
+  sigSave()}
+function apStatus(){const el=$('ai_st');if(!el)return;const P=AP.plan;
+  let s='🕒 Open now: '+(openNow().join(', ')||'none')+' | 🤖 ';
+  if(AP.busy)s+='AI is analysing...';
+  else if(AP.err)s+='⚠ '+esc(AP.err);
+  else if(!P)s+='waiting for first AI read';
+  else if(P.side)s+=`${P.side>0?'BUY':'SELL'} plan ${f2(P.entry)} SL ${f2(P.sl)} TP ${f2(P.tp)} (R:R ${P.rr.toFixed(2)}, confidence ${P.conf}%) - ${esc(P.why)}`;
+  else s+='no trade - '+esc(P.why||'')+(P.rej?' (AI idea rejected by safety check: '+esc(P.rej)+')':'');
+  if(nwBlock())s+=' | 🔴 news window: no new signals';
+  el.innerHTML=s}
+setInterval(apStatus,15000);apStatus();
+
 $('ai_rd').onclick=async()=>{
   if(!SM.R||SM.k!=S.k)return;const R=SM.R,px=S.px||R.K[R.K.length-1].c,o=$('ai_out');
   o.textContent='⏳ AI is reading structure, liquidity and flow...';
-  const sys='You are an ICT/SMC and order-flow analyst. '+KB+'\nUse ONLY the data given. Reply in Arabic, short and structured: 1) الاتجاه (HH/HL/LH/LL وBOS/CHoCH/MSS) 2) أين السيولة فوق السعر وتحته 3) مناطق الشراء والبيع (OB/FVG/IFVG) ودعم/مقاومة وهل السعر في Premium أم Discount 4) تأكيد أو تعارض VWAP وMACD، وماذا تفعل الأموال الكبيرة (صفقات كبيرة وأوامر معلقة بالدولار وهل هي حقيقية أم سحب) 5) السيناريو الأرجح: دخول ووقف وهدف أول من المستويات المعطاة فقط 6) ما يلغي السيناريو. If mixed, say there is no clear trade. Never promise profit.';
+  const sys='You are an ICT/SMC and footprint order-flow analyst. '+KB+'\nUse ONLY the data given. Reply in Arabic, short and structured: 1) الاتجاه (HH/HL/LH/LL وBOS/CHoCH/MSS) 2) أين السيولة فوق السعر وتحته 3) مناطق الشراء والبيع (OB/FVG/IFVG) ودعم/مقاومة وهل السعر في Premium أم Discount 4) تأكيد أو تعارض VWAP والفوت برنت (دلتا وإمبالانس وامتصاص)، وماذا تفعل الأموال الكبيرة (صفقات كبيرة وأوامر معلقة بالدولار وهل هي حقيقية أم سحب) والأخبار الحمراء القريبة 5) السيناريو الأرجح: دخول ووقف وهدف أول من المستويات المعطاة فقط 6) ما يلغي السيناريو. If mixed, say there is no clear trade. Never promise profit.';
   try{o.textContent=await llm(sys,aiCtx(R,px))}catch(e){o.textContent='AI unavailable: '+e.message}};
