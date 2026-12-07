@@ -1,9 +1,9 @@
-/* PATCH v3.5 - REPLACES the old patch.js completely (select all, paste this) */
-document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}#ai_st{margin-top:8px;font-size:12px}#ai_stat{margin-top:6px;font-size:12px}#ai_stat table{width:100%;margin-top:4px}#ai_cfg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px}#ai_cfg input,#ai_cfg select{background:#0f1722;color:#dce6f2;border:1px solid #2b3b4e;padding:4px 6px;border-radius:4px}#nw_bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:#2a0d10;border:1px solid #e5484d;color:#ffd7d9;padding:8px 14px;border-radius:8px;font:13px/1.6 system-ui,sans-serif;box-shadow:0 4px 18px #0008;max-width:92vw;text-align:center}</style>');
+/* PATCH v3.6 - REPLACES the old patch.js completely (select all, paste this) */
+document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}#ai_st{margin-top:8px;font-size:12px}#ai_stat{margin-top:6px;font-size:12px}#ai_stat table{width:100%;margin-top:4px}#nw_bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:#2a0d10;border:1px solid #e5484d;color:#ffd7d9;padding:8px 14px;border-radius:8px;font:13px/1.6 system-ui,sans-serif;box-shadow:0 4px 18px #0008;max-width:92vw;text-align:center}</style>');
 document.body.insertAdjacentHTML('beforeend','<div id="nw_bar" hidden dir="auto"></div>');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-const SC={minRisk:0.5,maxRisk:2.5,minRR:1.3,maxTP:5,maxEntry:2.5,minConf:60,gap:90000,refresh:240000};
+const SC={minRisk:0.5,maxRisk:2.5,minRR:1.8,maxTP:5,maxEntry:2.5,minConf:65,gap:90000,refresh:240000};
 
 ['hm','wl'].forEach(i=>{$(i).closest('section').hidden=true});
 $('fp').closest('section').classList.add('fps');
@@ -60,7 +60,6 @@ function drawSes(x,K,s0,e1,X,Y,cw,kk,RX){
       if(on&&st<0)st=i;
       if(!on&&st>=0){box(st,i-1);st=-1}}}
   x.globalAlpha=1}
-function openNow(){const t=Date.now();return Object.keys(TZ).filter(n=>inSes(n,t))}
 
 const NW={ev:[],t:0,err:''};
 try{const c=JSON.parse(localStorage.getItem('nw_cache')||'null');if(c&&Date.now()-c.t<6*36e5){NW.ev=c.ev;NW.t=c.t}}catch(_){}
@@ -74,7 +73,6 @@ async function nwLoad(){
     catch(e){NW.err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
   return false}
 function nwActive(now){return NW.ev.filter(e=>now>=e.t-6e5&&now<=e.t+6e5)}
-function nwBlock(){return nwActive(Date.now()).length>0}
 function nwTick(){const now=Date.now(),a=nwActive(now),b=$('nw_bar');if(!b)return;
   if(!a.length){b.hidden=true;return}
   b.hidden=false;
@@ -103,26 +101,16 @@ function recStat(g,r){
 const _end=smcEnd;
 smcEnd=function(g,r){try{recStat(g,r)}catch(e){console.error(e)} return _end.apply(this,arguments)};
 
-['sm_zo','sm_zi'].forEach(i=>$(i).addEventListener('change',()=>smcRun()));
-$('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ss" checked>Sessions</label><button id="ai_rd">AI market read</button>');
+['sm_zo','sm_zf','sm_zi'].forEach(i=>$(i).addEventListener('change',()=>smcRun()));
+$('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ss" checked>Sessions</label>');
 $('sm_lq').onchange=()=>smcDraw();
 $('sm_ss').onchange=()=>smcDraw();
-$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_st" class="d" dir="auto"></div><div id="ai_stat" class="d" dir="auto"></div><div id="ai_cfg" dir="auto"><select id="ai_prov"><option value="xai">xAI Grok (grok_...)</option><option value="groq">Groq (gsk_...)</option><option value="openrouter">OpenRouter (sk-or-...)</option><option value="pollinations">Pollinations (no key)</option></select><input id="ai_key" type="password" placeholder="Paste API key"></div><div id="ai_out" class="d" dir="auto"></div>');
+$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_st" class="d" dir="auto"></div><div id="ai_stat" class="d" dir="auto"></div><div id="ai_out" class="d" dir="auto">Logic mode active: deterministic structure, liquidity, fresh zones, and proximity order-flow filter (no external AI dependency).</div>');
 stRender();
 
-try{
-  const savedCfg=JSON.parse(localStorage.getItem('ai_prov_cfg')||'{}');
-  if(savedCfg.prov)$('ai_prov').value=savedCfg.prov;
-  if(savedCfg.key)$('ai_key').value=savedCfg.key;
-  else if(!$('ai_key').value)$('ai_key').value='grok_ffdb7cd6d0e9df8d24e37e430356e9b6_77dfc8359e140e6949b95a07486f8f1adef6f39fe75f3ae3dd6b2b4bb7e4b749';
-  if(!savedCfg.prov)$('ai_prov').value='xai';
-}catch(_){}
-function saveAiCfg(){
-  try{localStorage.setItem('ai_prov_cfg',JSON.stringify({prov:$('ai_prov').value,key:$('ai_key').value.trim()}))}catch(_){}
-}
-saveAiCfg();
-$('ai_prov').onchange=saveAiCfg;
-$('ai_key').oninput=saveAiCfg;
+// Keep external AI auto-review off by default so signals stay deterministic and unaffected by external quota/errors
+const aiRevBox=document.querySelector('input[type="checkbox"][id*="ai"]');
+if(aiRevBox&&aiRevBox.checked){aiRevBox.checked=false}
 
 function liqMap(R){
   const K=R.K,A=R.A,n=K.length,px=smcPx(R),out=[],H=[],L=[];
@@ -190,10 +178,10 @@ const _opt=options;
 options=function(){
   const h2=$('osum').closest('section').querySelector('h2');
   if(SYM[S.k].opt){h2.textContent='Options Flow (Deribit)';return _opt()}
-  h2.textContent='Derivatives positioning (gold has no free options feed)';
+  h2.textContent='Liquidity & big-order context (gold spot/CFD has no free options feed)';
   if(DX.k!=S.k||Date.now()-DX.t>30000)dxLoad();
   const r=dxRead();$('ot').innerHTML='';
-  $('onote').textContent='Real gold options (GLD/GC) need a paid feed. This panel uses the PAXG perpetual on Binance (a gold-backed token) to read crowd positioning. Big gold prints are in Large trades below.';
+  $('onote').textContent='Spot gold (XAUUSDm) has no free options feed. Use liquidity levels, fresh zones, and large prints/order-book depth near price as confluence.';
   if(!r){$('osum').innerHTML=S.k!='NDX'?`<div class="note">${DX.err?'Could not load: '+DX.err:'Loading...'}</div>`:'<div class="note">No derivatives feed for this symbol.</div>';return}
   const row=(a,b,c)=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
   $('osum').innerHTML='<table><tr><th>Metric</th><th>Value</th><th>Reading</th></tr>'+
@@ -203,100 +191,6 @@ options=function(){
     row('Long/short accounts',r.lsr==null?'-':r.lsr.toFixed(2),r.lsr==null?'':r.lsr>1.5?'very long-heavy (contrarian risk)':r.lsr<0.7?'very short-heavy (squeeze risk)':'balanced')+
     row('Taker buy/sell',r.tkr==null?'-':`<b class="${r.tkr>=1?'g':'r'}">${r.tkr.toFixed(2)}</b>`,r.tkr==null?'':r.tkr>1.1?'aggressive buying':r.tkr<0.9?'aggressive selling':'balanced')+'</table>';
 };
-
-const KB=`You are the logical trading level and signal gatekeeper for trader Sounix.
-Read the chart structure (HH/HL/LH/LL, BOS, CHoCH, MSS), dealing range (Premium/Discount), fresh zones (OB/FVG/IFVG), liquidity pools (BSL/SSL), footprint (delta, imbalances, absorption), and big order flow.
-Your job is NOT just to say yes or no or write fluff:
-1) Determine the logical ENTRY zone/price, STOP LOSS beyond the zone/liquidity sweep protection, and TAKE PROFIT (TP1) at a realistic liquidity/structure level from the given data.
-2) Control whether the setup is logically valid (APPROVED) or invalid/conflicted (REJECTED).
-Keep output concise, exact, and practical.`;
-
-const emaS=(a,n)=>{const k=2/(n+1),o=[];let e=a[0];for(const v of a){e=v*k+e*(1-k);o.push(e)}return o};
-function indTxt(K,px,A){
-  const c=K.map(x=>x.c),n=c.length-1,day=Math.floor(K[n].t/864e5);
-  let pv=0,vv=0,hv=false;for(const q of K){if(Math.floor(q.t/864e5)!=day)continue;const w=q.v>0?q.v:1;if(q.v>0)hv=true;pv+=(q.h+q.l+q.c)/3*w;vv+=w}
-  const vw=pv/vv,e50=emaS(c,50)[n];
-  return `Session VWAP${hv?'':' (no volume, equal-weighted)'} ${f2(vw)}: price ${px>vw?'above':'below'} by ${(Math.abs(px-vw)/A).toFixed(1)} ATR. EMA50 ${f2(e50)}: price ${px>e50?'above':'below'}.`}
-function cName(c,p){const r=c.h-c.l||1e-9,b=Math.abs(c.c-c.o),u=c.h-Math.max(c.o,c.c),l=Math.min(c.o,c.c)-c.l,up=c.c>=c.o;
-  if(p&&b>0&&c.h<=p.h&&c.l>=p.l)return 'inside bar';
-  if(p&&up&&p.c<p.o&&c.c>=p.o&&c.o<=p.c&&b>Math.abs(p.c-p.o))return 'bullish engulfing';
-  if(p&&!up&&p.c>p.o&&c.c<=p.o&&c.o>=p.c&&b>Math.abs(p.c-p.o))return 'bearish engulfing';
-  if(b<=0.1*r)return 'doji';
-  if(b>=0.9*r)return up?'bullish marubozu':'bearish marubozu';
-  if(l>=2*b&&u<=0.35*b+0.1*r)return 'hammer (bullish rejection)';
-  if(u>=2*b&&l<=0.35*b+0.1*r)return 'shooting star (bearish rejection)';
-  if(u>=0.5*r)return 'long upper wick (selling pressure)';if(l>=0.5*r)return 'long lower wick (buying pressure)';
-  return up?'bullish candle':'bearish candle'}
-function swTxt(R){let h=null,l=null;for(const q of R.piv){if(q.t=='H'){q.g=h==null?'H':q.p>h?'HH':'LH';h=q.p}else{q.g=l==null?'L':q.p>l?'HL':'LL';l=q.p}}
-  return R.piv.slice(-8).map(q=>`${q.g} ${f2(q.p)} (${R.n-1-q.i} candles ago)`).join(', ')}
-function srLv(R){const a=R.piv.map(p=>p.p).sort((x,y)=>x-y),g=[];for(const v of a){const t=g[g.length-1];if(t&&v-t.mx<=0.25*R.A){t.c++;t.mx=v;t.s+=v}else g.push({c:1,mx:v,s:v})}return g.filter(t=>t.c>=2).map(t=>({p:t.s/t.c,c:t.c}))}
-function fpTxt(){
-  const ks=Object.keys(S.can).map(Number).sort((a,b)=>b-a).slice(0,6).reverse();if(!ks.length)return 'no data';let cum=0;
-  const rows=ks.map(k=>{const lv=S.can[k];let s=0,b=0,mx=0,mp=0,bi=0,si=0;const ls=Object.keys(lv).map(Number).sort((a,b)=>a-b);
-    for(const l of ls){const sv=lv[l][0],bv=lv[l][1];s+=sv;b+=bv;if(sv+bv>mx){mx=sv+bv;mp=l}
-      const lo=lv[l-1],up=lv[l+1];if(lo&&bv>0&&bv>=3*lo[0])bi++;if(up&&sv>0&&sv>=3*up[1])si++}
-    cum+=b-s;return `${new Date(k*1000).toISOString().substr(11,5)} buy ${f(b)} sell ${f(s)} delta ${f(b-s)} heaviest level ${(mp*S.tick).toFixed(dec())} buy-imbalances ${bi} sell-imbalances ${si}`});
-  return rows.join(' | ')+` | cumulative delta ${f(cum)}`}
-function whaleTxt(px,A){
-  const m=merged(),lv=s=>[...m[s]].map(([l,q])=>({p:l*S.tick,usd:l*S.tick*q})).filter(o=>Math.abs(o.p-px)<=6*A),sum=a=>a.reduce((t,o)=>t+o.usd,0);
-  const bi=lv('b'),ak=lv('a'),tp=a=>a.slice().sort((x,y)=>y.usd-x.usd).slice(0,5).map(o=>`${f2(o.p)} $${f(o.usd/1000)}K`).join('; ')||'none',bT=sum(bi),aT=sum(ak);
-  const ws=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,5).map(w=>`${w.s=='b'?'bid':'ask'} ${(w.l*S.tick).toFixed(dec())} $${f(w.l*S.tick*w.q/1000)}K, standing ${((Date.now()-w.t)/1000)|0}s`).join('; ')||'none';
-  const bl=S.blocks.slice(0,10).map(b=>`${new Date(b.ts).toISOString().substr(11,8)} ${b.ex} ${b.buy?'BUY':'SELL'} $${f(b.usd/1000)}K @${f2(b.p)}`).join('; ')||'none';
-  let bu=0,se=0;S.blocks.forEach(b=>b.buy?bu+=b.usd:se+=b.usd);
-  const pl=S.logs.slice(0,4).map(l=>l.txt).join('; ')||'none';
-  const op=SYM[S.k].opt&&S.opt.length?' Big option prints: '+S.opt.slice(0,6).map(o=>`${o.exp} ${o.strike}${o.cp} ${o.buy?'bought':'sold'} $${f(o.prem/1000)}K`).join('; ')+'.':'';
-  return `Resting limit orders within 6 ATR (all selected exchanges, approx USD): bids total $${f(bT/1e6)}M vs asks $${f(aT/1e6)}M (${bT>aT*1.2?'bid-heavy':aT>bT*1.2?'ask-heavy':'balanced'}). Largest bids: ${tp(bi)}. Largest asks: ${tp(ak)}. Standing walls: ${ws}. Wall pull/fill log: ${pl}. Big prints: ${bl}. Big buys $${f(bu/1000)}K vs big sells $${f(se/1000)}K.${op}`}
-function aiCtx(R,px){
-  const K=R.K,n=K.length,A=R.A,LQ=liqMap(R),fm=q=>`${q.type} ${f2(q.p)} (${((q.p-px)/A).toFixed(1)} ATR, strength ${q.w.toFixed(1)})`;
-  const ab=LQ.filter(q=>q.p>px).sort((a,b)=>a.p-b.p).slice(0,6).map(fm).join('; ')||'none',bl=LQ.filter(q=>q.p<=px).sort((a,b)=>b.p-a.p).slice(0,6).map(fm).join('; ')||'none';
-  const sr=srLv(R),rs=sr.filter(q=>q.p>px).sort((a,b)=>a.p-b.p).slice(0,3).map(q=>`${f2(q.p)} (${q.c} touches)`).join('; ')||'none',su=sr.filter(q=>q.p<=px).sort((a,b)=>b.p-a.p).slice(0,3).map(q=>`${f2(q.p)} (${q.c} touches)`).join('; ')||'none';
-  const en={OB:$('sm_zo').checked,FVG:$('sm_zf').checked,IFVG:$('sm_zi').checked};
-  const zn=R.zs.filter(z=>z.fresh&&en[z.kind]).map(z=>[z,(z.lo+z.hi)/2]).sort((a,b)=>Math.abs(a[1]-px)-Math.abs(b[1]-px)).slice(0,8).map(([z,c])=>`${z.d>0?'bullish':'bearish'} ${z.kind} ${f2(z.lo)}-${f2(z.hi)} = ${z.d>0?'BUY':'SELL'} zone, ${((c-px)/A).toFixed(1)} ATR from price, ${z.t} retests`).join('; ')||'none';
-  const W=K.slice(-100),rh=Math.max(...W.map(c=>c.h)),rl=Math.min(...W.map(c=>c.l)),pct=(px-rl)/(rh-rl)*100;
-  const cn=K.slice(-6).map((c,i,a)=>cName(c,a[i-1]||K[n-7])).join(', ');
-  const T=({XAU:'XAUUSD',NDX:'NASDAQ100',BTC:'BTCUSD'})[S.k],t=T&&TD[T]&&!TD[T].err?TD[T]:null,P=prof();
-  const wl=Object.values(S.w).sort((a,b)=>b.q-a.q).slice(0,5).map(w=>`${w.s=='b'?'bid':'ask'} wall ${(w.l*S.tick).toFixed(dec())} size ${f(w.q)} age ${((Date.now()-w.t)/1000)|0}s`).join('; ')||'none';
-  let bu=0,se=0;S.blocks.forEach(b=>b.buy?bu+=b.usd:se+=b.usd);
-  const x=dxRead(),dv=x?`Derivatives (PAXG perp): funding ${x.fr.toFixed(4)}%/8h, OI 3h ${x.oc==null?'n/a':x.oc.toFixed(2)+'%'}, long/short ${x.lsr??'n/a'}, taker buy/sell ${x.tkr??'n/a'}; ${x.rd}.`:'';
-  const op=SYM[S.k].opt?` Options flow: bullish $${f((S.tot.bC+S.tot.sP)/1000)}K vs bearish $${f((S.tot.bP+S.tot.sC)/1000)}K.`:'';
-  const ev=R.ev.slice(-5).map(e=>`${e.k} ${e.d>0?'up':'down'} at ${f2(e.lvl)} (${n-1-e.i} candles ago)`).join('; ');
-  const now=Date.now(),nx=NW.ev.filter(e=>e.t>now-6e5&&e.t<now+3*36e5).slice(0,4).map(e=>`${e.c} ${e.n} ${e.t>now?'in '+Math.round((e.t-now)/6e4)+' min':'released '+Math.round((now-e.t)/6e4)+' min ago'}`).join('; ')||'none in the next 3 hours';
-  const rec=ST.a.slice(-5).map(q=>`${q.s} ${q.e} ${q.r=='W'?'WIN':'LOSS'}`).join('; ')||'none yet';
-  return `Symbol ${S.k}, timeframe ${SM.iv}, price ${f2(px)}, ATR ${f2(A)}. UTC now ${new Date().toISOString().substr(0,16)}Z. Sessions open now: ${openNow().join(', ')||'none'}. RED NEWS: ${nx}${nwBlock()?' (INSIDE THE 10-MINUTE NEWS WINDOW: answer NONE)':''}. STRUCTURE: trading-timeframe trend ${R.tr>0?'bullish':R.tr<0?'bearish':'neutral'}, higher timeframe ${SM.hb>0?'bullish':SM.hb<0?'bearish':'neutral'}. Swings (oldest first, labelled HH/HL/LH/LL): ${swTxt(R)}. Recent breaks: ${ev}. DEALING RANGE (last 100 candles): ${f2(rl)} - ${f2(rh)}, equilibrium ${f2((rl+rh)/2)}, price at ${pct.toFixed(0)}% (${pct<50?'DISCOUNT: buy zone side':'PREMIUM: sell zone side'}). ZONES (fresh): ${zn} SUPPORT: ${su}. RESISTANCE: ${rs}. LIQUIDITY ABOVE: ${ab} LIQUIDITY BELOW: ${bl} INDICATORS: ${indTxt(K,px,A)} LAST 6 CANDLES (oldest first): ${cn}. TREND DASHBOARD: ${t?`1H ${t.H.st}, 4H ${t.H4.st}, 1D ${t.D.st} (1 up, -1 down, 0 range), RSI1D ${t.D.rsi.toFixed(0)}, prev day H/L ${f2(t.pdH)}/${f2(t.pdL)}, daily ATR ${f2(t.a)}`:'unavailable'}. FOOTPRINT (last 6 candles, all exchanges, oldest first): ${fpTxt()}. Volume profile: ${P?`POC ${(P.poc*S.tick).toFixed(dec())}, value area ${(P.val*S.tick).toFixed(dec())}-${(P.vah*S.tick).toFixed(dec())}`:'n/a'}. Live walls: ${wl}. Large trades: buys $${f(bu/1000)}K vs sells $${f(se/1000)}K. ${dv}${op} WHALES / BIG MONEY (inferred from size): ${whaleTxt(px,A)} RECENT AI TRADES: ${rec}. LAST 30 CLOSED CANDLES (o/h/l/c, oldest first): ${K.slice(-30).map(c=>[c.o,c.h,c.l,c.c].map(v=>+v.toFixed(2)).join('/')).join(' | ')}`;
-}
-
-async function llm(sys,msg){
-  const prov=($('ai_prov')&&$('ai_prov').value)||'xai';
-  const key=($('ai_key')&&$('ai_key').value.trim())||'';
-  if(prov=='xai'||prov=='groq'||prov=='openrouter'){
-    if(!key)throw new Error('Enter API key for '+prov);
-    const url=prov=='xai'?'https://api.x.ai/v1/chat/completions':prov=='openrouter'?'https://openrouter.ai/api/v1/chat/completions':'https://api.groq.com/openai/v1/chat/completions';
-    const model=prov=='xai'?'grok-3-mini':prov=='openrouter'?'openrouter/free':'llama-3.3-70b-versatile';
-    const c=new AbortController(),to=setTimeout(()=>c.abort(),40000);
-    try{
-      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},signal:c.signal,body:JSON.stringify({model,temperature:0.1,messages:[{role:'system',content:sys},{role:'user',content:msg}]})});
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      const j=await r.json();
-      const t=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
-      if(t.length>2)return t;
-      throw new Error('empty reply');
-    }finally{clearTimeout(to)}
-  }
-  const body=JSON.stringify({model:'openai',temperature:0.1,messages:[{role:'system',content:sys},{role:'user',content:msg}]});let err='';
-  for(const u of ['https://text.pollinations.ai/openai','https://text.pollinations.ai/']){
-    const c=new AbortController(),to=setTimeout(()=>c.abort(),40000);
-    try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},signal:c.signal,body});
-      if(!r.ok)throw new Error('HTTP '+r.status);const tx=await r.text();let t=tx;
-      try{const j=JSON.parse(tx);t=(j.choices&&j.choices[0].message.content)||j.content||tx}catch(_){}
-      if(t&&t.length>2)return t}catch(e){err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
-  throw new Error(err||'empty reply');
-}
-
-$('ai_rd').onclick=async()=>{
-  if(!SM.R||SM.k!=S.k)return;const R=SM.R,px=smcPx(R),o=$('ai_out');
-  o.textContent='⏳ Sounix AI is determining logical entry, SL, TP1 and validity...';
-  const sys=KB+'\nReply in Arabic concisely with exact numbers from the data:\n- الحالة: (معتمدة / مرفوضة)\n- منطقة الدخول المنطقية: ...\n- وقف الخسارة المنطقي: ...\n- الهدف الأول المنطقي: ...\n- السبب المنطقي باختصار: ...';
-  try{o.textContent=await llm(sys,aiCtx(R,px))}catch(e){o.textContent='AI unavailable: '+e.message}};
 
 (function installMt5QuoteGate(){
   const mt5Symbols={XAU:'XAUUSDm',NDX:'USTECm',BTC:'BTCUSDm',ETH:'ETHUSDm'};
