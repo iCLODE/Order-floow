@@ -1,5 +1,5 @@
-/* PATCH v3.3 - REPLACES the old patch.js completely (select all, paste this) */
-document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}#ai_st{margin-top:8px;font-size:12px}#ai_stat{margin-top:6px;font-size:12px}#ai_stat table{width:100%;margin-top:4px}#nw_bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:#2a0d10;border:1px solid #e5484d;color:#ffd7d9;padding:8px 14px;border-radius:8px;font:13px/1.6 system-ui,sans-serif;box-shadow:0 4px 18px #0008;max-width:92vw;text-align:center}</style>');
+/* PATCH v3.5 - REPLACES the old patch.js completely (select all, paste this) */
+document.head.insertAdjacentHTML('beforeend','<style>#fp{max-height:420px;overflow:auto}section.fps{align-self:start}#ai_out{white-space:pre-wrap;margin-top:8px}#ai_st{margin-top:8px;font-size:12px}#ai_stat{margin-top:6px;font-size:12px}#ai_stat table{width:100%;margin-top:4px}#ai_cfg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px}#ai_cfg input,#ai_cfg select{background:#0f1722;color:#dce6f2;border:1px solid #2b3b4e;padding:4px 6px;border-radius:4px}#nw_bar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:#2a0d10;border:1px solid #e5484d;color:#ffd7d9;padding:8px 14px;border-radius:8px;font:13px/1.6 system-ui,sans-serif;box-shadow:0 4px 18px #0008;max-width:92vw;text-align:center}</style>');
 document.body.insertAdjacentHTML('beforeend','<div id="nw_bar" hidden dir="auto"></div>');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -107,8 +107,22 @@ smcEnd=function(g,r){try{recStat(g,r)}catch(e){console.error(e)} return _end.app
 $('sm_zs').parentElement.insertAdjacentHTML('afterend','<label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_lq" checked>Liquidity levels</label><label style="display:flex;gap:5px;align-items:center;color:var(--mu)"><input type="checkbox" id="sm_ss" checked>Sessions</label><button id="ai_rd">AI market read</button>');
 $('sm_lq').onchange=()=>smcDraw();
 $('sm_ss').onchange=()=>smcDraw();
-$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_st" class="d" dir="auto"></div><div id="ai_stat" class="d" dir="auto"></div><div id="ai_out" class="d" dir="auto"></div>');
+$('sm_cv').insertAdjacentHTML('afterend','<div id="ai_st" class="d" dir="auto"></div><div id="ai_stat" class="d" dir="auto"></div><div id="ai_cfg" dir="auto"><select id="ai_prov"><option value="xai">xAI Grok (grok_...)</option><option value="groq">Groq (gsk_...)</option><option value="openrouter">OpenRouter (sk-or-...)</option><option value="pollinations">Pollinations (no key)</option></select><input id="ai_key" type="password" placeholder="Paste API key"></div><div id="ai_out" class="d" dir="auto"></div>');
 stRender();
+
+try{
+  const savedCfg=JSON.parse(localStorage.getItem('ai_prov_cfg')||'{}');
+  if(savedCfg.prov)$('ai_prov').value=savedCfg.prov;
+  if(savedCfg.key)$('ai_key').value=savedCfg.key;
+  else if(!$('ai_key').value)$('ai_key').value='grok_ffdb7cd6d0e9df8d24e37e430356e9b6_77dfc8359e140e6949b95a07486f8f1adef6f39fe75f3ae3dd6b2b4bb7e4b749';
+  if(!savedCfg.prov)$('ai_prov').value='xai';
+}catch(_){}
+function saveAiCfg(){
+  try{localStorage.setItem('ai_prov_cfg',JSON.stringify({prov:$('ai_prov').value,key:$('ai_key').value.trim()}))}catch(_){}
+}
+saveAiCfg();
+$('ai_prov').onchange=saveAiCfg;
+$('ai_key').oninput=saveAiCfg;
 
 function liqMap(R){
   const K=R.K,A=R.A,n=K.length,px=smcPx(R),out=[],H=[],L=[];
@@ -190,29 +204,12 @@ options=function(){
     row('Taker buy/sell',r.tkr==null?'-':`<b class="${r.tkr>=1?'g':'r'}">${r.tkr.toFixed(2)}</b>`,r.tkr==null?'':r.tkr>1.1?'aggressive buying':r.tkr<0.9?'aggressive selling':'balanced')+'</table>';
 };
 
-const KB=`DEFINITIONS (use exactly these):
-- Swing high/low: candle whose high/low is the extreme of N candles on both sides. Trend: HH+HL = uptrend, LH+LL = downtrend, mixed = range. Higher timeframe trend outranks lower.
-- BOS: close beyond the last swing in trend direction (continuation). CHoCH: first close beyond the last opposite swing (possible reversal). MSS: CHoCH with displacement (large impulse candles), the strongest reversal signal.
-- Liquidity: buy-side (BSL) rests above swing highs, equal highs, previous day high; sell-side (SSL) below swing lows, equal lows, previous day low. Price is drawn to liquidity and often sweeps it (wick beyond, close back) before reversing. Equal highs/lows and untouched swings are the strongest pools.
-- Order Block (OB): last opposite candle before the impulse that broke structure. Bullish OB = last bearish candle before an up-impulse (BUY zone); bearish OB = last bullish candle before a down-impulse (SELL zone). Valid only if fresh (not closed through), best after a liquidity sweep.
-- FVG: three-candle gap, candle1 high < candle3 low (bullish) or candle1 low > candle3 high (bearish); price tends to return to fill it. IFVG: an FVG price closed through, so it flips role (broken bullish FVG becomes bearish resistance and vice versa).
-- Premium/discount: split the dealing range at 50%. BUY zone = discount (below 50%) with a bullish OB/FVG; SELL zone = premium (above 50%) with a bearish OB/FVG. Never buy in premium or sell in discount.
-- Support/resistance: levels with 2+ touches; broken resistance becomes support and vice versa.
-- VWAP = session fair price: above = buyers control, below = sellers; a pullback to VWAP in trend direction adds confluence. EMA50 = dynamic trend filter.
-- Footprint: delta = aggressive buy volume minus aggressive sell volume per candle / price level. Stacked buy imbalances (buy volume >= 3x the sell volume one level below) show aggressive buyers; stacked sell imbalances the opposite. Absorption = heavy volume at a level with little price progress (a reversal clue at a zone). Delta divergence = price makes a new extreme but delta does not confirm (weak move). Delta agreeing with the move = real participation.
-- Candles: doji = indecision; hammer / long lower wick at a buy zone = rejection; shooting star / long upper wick at a sell zone = rejection; engulfing = momentum shift; marubozu = displacement; inside bar = compression.
-VALID LONG: uptrend or bullish MSS on the trading timeframe, price in discount, entry at a fresh bullish OB/FVG/IFVG-support, sell-side sweep before, SL beyond the zone AND beyond the nearest sell-side pool, TP1 at the nearest buy-side pool, R:R >= 1.3, footprint / order flow not clearly bearish (delta, imbalances, walls, large trades, funding/OI). SHORT is the mirror image.
-REJECT when: against the higher timeframe without MSS, entry in the wrong half of the range, zone already mitigated, SL inside an obvious liquidity pool (it will be hunted), TP beyond a closer opposing wall/level, VWAP + footprint + flow all against, red news within 10 minutes, or no clear structure. When unsure, say there is no trade.
-BIG MONEY (whales/institutions cannot be identified by name; infer from SIZE only): large prints = aggressive big orders; a standing bid/ask wall that absorbs trades without price moving = absorption (real); a wall that disappears without fills = spoof/fake; bid-heavy resting book with buyers lifting = support, ask-heavy = resistance; big buys/sells must agree with the structure bias to count; rising open interest with price shows new positions, falling shows closing. Only the visible order-book depth is seen (no hidden/iceberg orders). Treat all of this as probabilistic evidence, never as certainty.`;
-
-const SCALP=`
-SCALP RULES (medium-range scalping = holding from several minutes up to about 2 hours on the selected timeframe):
-- Entry: limit inside a fresh OB / FVG / IFVG that matches the direction (or at market if price is already inside it), at most ${SC.maxEntry} ATR away from price.
-- Stop: beyond the zone AND beyond the nearest same-side liquidity pool / swing; distance from entry ${SC.minRisk} to ${SC.maxRisk} ATR.
-- TP1: a price taken EXACTLY from the LIQUIDITY / SUPPORT / RESISTANCE lists or the edge of an opposing zone, ${SC.minRR} to ${SC.maxTP} ATR from entry, never beyond a closer opposing wall or level. R:R at least ${SC.minRR} (prefer 1.8 or more).
-- Confirmation: use the footprint (delta, stacked imbalances, absorption at the zone, delta divergence), large prints, walls, funding / OI, VWAP and the higher timeframe. Prefer setups after a liquidity sweep or a displacement.
-- Do NOT trade: within 10 minutes before or after red news, against the higher timeframe without MSS, in the wrong half of the dealing range, in the middle of the range without a zone, or when the evidence conflicts. Most of the time the right answer is NONE: quality over quantity.
-- Do not repeat a setup that just lost; look at RECENT AI TRADES.`;
+const KB=`You are the logical trading level and signal gatekeeper for trader Sounix.
+Read the chart structure (HH/HL/LH/LL, BOS, CHoCH, MSS), dealing range (Premium/Discount), fresh zones (OB/FVG/IFVG), liquidity pools (BSL/SSL), footprint (delta, imbalances, absorption), and big order flow.
+Your job is NOT just to say yes or no or write fluff:
+1) Determine the logical ENTRY zone/price, STOP LOSS beyond the zone/liquidity sweep protection, and TAKE PROFIT (TP1) at a realistic liquidity/structure level from the given data.
+2) Control whether the setup is logically valid (APPROVED) or invalid/conflicted (REJECTED).
+Keep output concise, exact, and practical.`;
 
 const emaS=(a,n)=>{const k=2/(n+1),o=[];let e=a[0];for(const v of a){e=v*k+e*(1-k);o.push(e)}return o};
 function indTxt(K,px,A){
@@ -267,21 +264,38 @@ function aiCtx(R,px){
   const rec=ST.a.slice(-5).map(q=>`${q.s} ${q.e} ${q.r=='W'?'WIN':'LOSS'}`).join('; ')||'none yet';
   return `Symbol ${S.k}, timeframe ${SM.iv}, price ${f2(px)}, ATR ${f2(A)}. UTC now ${new Date().toISOString().substr(0,16)}Z. Sessions open now: ${openNow().join(', ')||'none'}. RED NEWS: ${nx}${nwBlock()?' (INSIDE THE 10-MINUTE NEWS WINDOW: answer NONE)':''}. STRUCTURE: trading-timeframe trend ${R.tr>0?'bullish':R.tr<0?'bearish':'neutral'}, higher timeframe ${SM.hb>0?'bullish':SM.hb<0?'bearish':'neutral'}. Swings (oldest first, labelled HH/HL/LH/LL): ${swTxt(R)}. Recent breaks: ${ev}. DEALING RANGE (last 100 candles): ${f2(rl)} - ${f2(rh)}, equilibrium ${f2((rl+rh)/2)}, price at ${pct.toFixed(0)}% (${pct<50?'DISCOUNT: buy zone side':'PREMIUM: sell zone side'}). ZONES (fresh): ${zn} SUPPORT: ${su}. RESISTANCE: ${rs}. LIQUIDITY ABOVE: ${ab} LIQUIDITY BELOW: ${bl} INDICATORS: ${indTxt(K,px,A)} LAST 6 CANDLES (oldest first): ${cn}. TREND DASHBOARD: ${t?`1H ${t.H.st}, 4H ${t.H4.st}, 1D ${t.D.st} (1 up, -1 down, 0 range), RSI1D ${t.D.rsi.toFixed(0)}, prev day H/L ${f2(t.pdH)}/${f2(t.pdL)}, daily ATR ${f2(t.a)}`:'unavailable'}. FOOTPRINT (last 6 candles, all exchanges, oldest first): ${fpTxt()}. Volume profile: ${P?`POC ${(P.poc*S.tick).toFixed(dec())}, value area ${(P.val*S.tick).toFixed(dec())}-${(P.vah*S.tick).toFixed(dec())}`:'n/a'}. Live walls: ${wl}. Large trades: buys $${f(bu/1000)}K vs sells $${f(se/1000)}K. ${dv}${op} WHALES / BIG MONEY (inferred from size): ${whaleTxt(px,A)} RECENT AI TRADES: ${rec}. LAST 30 CLOSED CANDLES (o/h/l/c, oldest first): ${K.slice(-30).map(c=>[c.o,c.h,c.l,c.c].map(v=>+v.toFixed(2)).join('/')).join(' | ')}`;
 }
+
 async function llm(sys,msg){
-  const body=JSON.stringify({model:'openai',temperature:0.2,messages:[{role:'system',content:sys},{role:'user',content:msg}]});let err='';
+  const prov=($('ai_prov')&&$('ai_prov').value)||'xai';
+  const key=($('ai_key')&&$('ai_key').value.trim())||'';
+  if(prov=='xai'||prov=='groq'||prov=='openrouter'){
+    if(!key)throw new Error('Enter API key for '+prov);
+    const url=prov=='xai'?'https://api.x.ai/v1/chat/completions':prov=='openrouter'?'https://openrouter.ai/api/v1/chat/completions':'https://api.groq.com/openai/v1/chat/completions';
+    const model=prov=='xai'?'grok-3-mini':prov=='openrouter'?'openrouter/free':'llama-3.3-70b-versatile';
+    const c=new AbortController(),to=setTimeout(()=>c.abort(),40000);
+    try{
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},signal:c.signal,body:JSON.stringify({model,temperature:0.1,messages:[{role:'system',content:sys},{role:'user',content:msg}]})});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      const t=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+      if(t.length>2)return t;
+      throw new Error('empty reply');
+    }finally{clearTimeout(to)}
+  }
+  const body=JSON.stringify({model:'openai',temperature:0.1,messages:[{role:'system',content:sys},{role:'user',content:msg}]});let err='';
   for(const u of ['https://text.pollinations.ai/openai','https://text.pollinations.ai/']){
     const c=new AbortController(),to=setTimeout(()=>c.abort(),40000);
     try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},signal:c.signal,body});
       if(!r.ok)throw new Error('HTTP '+r.status);const tx=await r.text();let t=tx;
       try{const j=JSON.parse(tx);t=(j.choices&&j.choices[0].message.content)||j.content||tx}catch(_){}
       if(t&&t.length>2)return t}catch(e){err=e.name=='AbortError'?'timeout':e.message}finally{clearTimeout(to)}}
-  throw new Error(err||'empty reply')}
-function knownTP(R,L,p,px){const A=R.A,c=[...liqMap(R).map(q=>q.p),...srLv(R).map(q=>q.p),...R.zs.filter(z=>z.fresh&&z.d==(L?-1:1)).map(z=>L?z.lo:z.hi)];return c.some(v=>Math.abs(v-p)<=0.25*A&&(L?v>px:v<px))}
+  throw new Error(err||'empty reply');
+}
 
 $('ai_rd').onclick=async()=>{
   if(!SM.R||SM.k!=S.k)return;const R=SM.R,px=smcPx(R),o=$('ai_out');
-  o.textContent='⏳ AI is reading structure, liquidity and flow...';
-  const sys='You are an ICT/SMC and footprint order-flow analyst. '+KB+'\nUse ONLY the data given. Reply in Arabic, short and structured: 1) الاتجاه (HH/HL/LH/LL وBOS/CHoCH/MSS) 2) أين السيولة فوق السعر وتحته 3) مناطق الشراء والبيع (OB/FVG/IFVG) ودعم/مقاومة وهل السعر في Premium أم Discount 4) تأكيد أو تعارض VWAP والفوت برنت (دلتا وإمبالانس وامتصاص)، وماذا تفعل الأموال الكبيرة (صفقات كبيرة وأوامر معلقة بالدولار وهل هي حقيقية أم سحب) والأخبار الحمراء القريبة 5) السيناريو الأرجح: دخول ووقف وهدف أول من المستويات المعطاة فقط 6) ما يلغي السيناريو. If mixed, say there is no clear trade. Never promise profit.';
+  o.textContent='⏳ Sounix AI is determining logical entry, SL, TP1 and validity...';
+  const sys=KB+'\nReply in Arabic concisely with exact numbers from the data:\n- الحالة: (معتمدة / مرفوضة)\n- منطقة الدخول المنطقية: ...\n- وقف الخسارة المنطقي: ...\n- الهدف الأول المنطقي: ...\n- السبب المنطقي باختصار: ...';
   try{o.textContent=await llm(sys,aiCtx(R,px))}catch(e){o.textContent='AI unavailable: '+e.message}};
 
 (function installMt5QuoteGate(){
