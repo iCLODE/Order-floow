@@ -399,7 +399,7 @@ function renderOptions(){
     onote.textContent='Bullish = Buying Calls + Selling Puts | Bearish = Buying Puts + Selling Calls.';
     const t=S.tot,bull=t.bC+t.sP,bear=t.bP+t.sC,tt=bull+bear||1;
     osum.innerHTML=`<div class="d"><b class="g">Bullish: $${f(bull/1000)}K</b> &nbsp;|&nbsp; <b class="r">Bearish: $${f(bear/1000)}K</b> &nbsp;(Calls Bought: $${f(t.bC/1000)}K · Puts Bought: $${f(t.bP/1000)}K)</div><div class="bar"><i style="width:${(bull/tt*100).toFixed(1)}%"></i></div>`;
-    ot.innerHTML='<tr><th>Time</th><th>Contract</th><th>Side</th><th>Size</th><th>Premium $</th><th>IV %</th></tr>'+
+    ot.innerHTML='<tr><th>Time (UTC)</th><th>Contract</th><th>Side</th><th>Size</th><th>Premium $</th><th>IV %</th></tr>'+
       (S.opt.length?S.opt.map(o=>`<tr><td>${new Date(o.ts).toISOString().substr(11,8)}</td><td><b>${o.exp} ${o.strike} ${o.cp=='C'?'Call':'Put'}</b></td><td class="${(o.buy==(o.cp=='C'))?'g':'r'}">${o.buy?'BUY':'SELL'}</td><td>${o.amt}</td><td>$${Math.round(o.prem).toLocaleString()}</td><td>${o.iv?o.iv.toFixed(1)+'%':'-'}</td></tr>`).join(''):'<tr><td colspan="6" class="note">Waiting for BTC option prints...</td></tr>');
     return;
   }
@@ -694,7 +694,6 @@ plot(ta.ema(close, 34), "EMA 34", "#a855f7")`;
 
 const PN={result:null,err:''};
 
-/* Technical indicator series builders on K[] */
 const serSMA=(src,len)=>{
   const out=new Array(src.length).fill(NaN);let sum=0;
   for(let i=0;i<src.length;i++){sum+=src[i];if(i>=len)sum-=src[i-len];if(i>=len-1)out[i]=sum/len}
@@ -708,7 +707,6 @@ const serEMA=(src,len)=>{
 const serRMA=(src,len)=>{
   const out=new Array(src.length).fill(NaN),alpha=1/len;let prev=NaN;
   for(let i=0;i<src.length;i++){const v=src[i];if(!isFinite(v))continue;
-    if(i<len-1){/* wait */}
     if(isNaN(prev)){
       if(i>=len-1){let s=0;for(let j=i-len+1;j<=i;j++)s+=src[j];prev=s/len;out[i]=prev}
     }else{prev=alpha*v+(1-alpha)*prev;out[i]=prev}
@@ -753,54 +751,33 @@ const serCrossUnder=(a,b)=>{
   return out;
 };
 
-/* Transpile Pine-like statements cleanly into bar-by-bar JS runner */
+/* Balanced argument splitter */
+function splitBalancedArgs(str){
+  const args=[];let cur='';let depth=0;let inStr=null;
+  for(let i=0;i<str.length;i++){
+    const ch=str[i];
+    if(inStr){
+      cur+=ch;
+      if(ch===inStr && str[i-1]!=='\\')inStr=null;
+      continue;
+    }
+    if(ch==='"'||ch==="'"){inStr=ch;cur+=ch;continue}
+    if(ch==='('||ch==='['||ch==='{'){depth++;cur+=ch;continue}
+    if(ch===')'||ch===']'||ch==='}'){depth--;cur+=ch;continue}
+    if(ch===',' && depth===0){args.push(cur.trim());cur='';continue}
+    cur+=ch;
+  }
+  if(cur.trim())args.push(cur.trim());
+  return args;
+}
+
+/* Fixed Pine Compiler */
 function compileAndRunPine(code,K){
   const lines=code.split(/\r?\n/);
   const vars={};
-  const plots=[]; // {title, color, arr}
-  const orders=[]; // {bar, dir: 1|-1, id, sl, tp, closeSignal}
+  const plots=[];
   const hlines=[];
 
-  // First pass: extract simple assignments (scalar or series expression)
-  const stmts=[];
-  for(let raw of lines){
-    let ln=raw.replace(/\/\/.*$/,'').trim();
-    if(!ln||ln.startsWith('//@version')||/^strategy\s*\(/.test(ln)||/^indicator\s*\(/.test(ln)||/^study\s*\(/.test(ln))continue;
-    if(/^hline\s*\(/.test(ln)){
-      const m=ln.match(/hline\s*\(\s*([^,)]+)/);
-      if(m){const v=+m[1];if(isFinite(v))hlines.push(v)}
-      continue;
-    }
-    stmts.push(ln);
-  }
-
-  // Convert Pine expressions into JS series/bar evaluation
-  const toJsExpr=(expr,i)=>{
-    let e=expr.trim();
-    // Replace Pine built-ins
-    e=e.replace(/\bna\b/g,'!isFinite');
-    e=e.replace(/\bnz\s*\(\s*([^,)]+)\s*,\s*([^)]+)\s*\)/g,'(isFinite($1)?($1):($2))');
-    e=e.replace(/\bnz\s*\(\s*([^)]+)\s*\)/g,'(isFinite($1)?($1):0)');
-    e=e.replace(/\btrue\b/g,'true').replace(/\bfalse\b/g,'false');
-    e=e.replace(/\band\b/g,'&&').replace(/\bor\b/g,'||').replace(/\bnot\s+/g,'!');
-    e=e.replace(/\bmath\.abs\b/g,'Math.abs').replace(/\bmath\.max\b/g,'Math.max').replace(/\bmath\.min\b/g,'Math.min').replace(/\bmath\.sqrt\b/g,'Math.sqrt').replace(/\bmath\.pow\b/g,'Math.pow');
-    // Series variables: varName[offset] -> __S.varName[i - offset]
-    e=e.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]/g,(m,nm,off)=>{
-      const idx=i-(+off);
-      return idx>=0?`(__S[${JSON.stringify(nm)}]?__S[${JSON.stringify(nm)}][${idx}]:NaN)`:'NaN';
-    });
-    // Series identifiers: open, high, low, close, volume, or computed series
-    e=e.replace(/\b(open|high|low|close|volume)\b/g,m=>`__S[${JSON.stringify(m)}][${i}]`);
-    for(const k of Object.keys(vars)){
-      if(vars[k].kind==='series'){
-        const re=new RegExp(`\\b${k}\\b(?!\\s*\\[)`,'g');
-        e=e.replace(re,`__S[${JSON.stringify(k)}][${i}]`);
-      }
-    }
-    return e;
-  };
-
-  // Precompute known ta.* calls on right-hand sides
   const S={
     open:K.map(x=>x.o),
     high:K.map(x=>x.h),
@@ -809,41 +786,129 @@ function compileAndRunPine(code,K){
     volume:K.map(x=>x.v||1)
   };
 
-  const resolveSeriesArg=(argStr,i)=>{
-    const t=argStr.trim();
-    if(t==='close')return S.close;
-    if(t==='open')return S.open;
-    if(t==='high')return S.high;
-    if(t==='low')return S.low;
-    if(t==='volume')return S.volume;
+  const evalTaSeries=(fnName,rawArgs)=>{
+    const args=splitBalancedArgs(rawArgs);
+    const s0=args[0]?resolveSeriesArg(args[0]):S.close;
+    const lenArg=args[1]?+evalScalar(args[1]):14;
+    const len=Math.max(1,Math.floor(lenArg||14));
+    if(fnName==='sma')return serSMA(s0,len);
+    if(fnName==='ema')return serEMA(s0,len);
+    if(fnName==='rma')return serRMA(s0,len);
+    if(fnName==='rsi')return serRSI(s0,len);
+    if(fnName==='atr')return serATR(K,len);
+    if(fnName==='highest')return serHighest(s0,len);
+    if(fnName==='lowest')return serLowest(s0,len);
+    if(fnName==='crossover'){
+      const s1=args[1]?resolveSeriesArg(args[1]):new Array(K.length).fill(0);
+      return serCrossOver(s0,s1);
+    }
+    if(fnName==='crossunder'){
+      const s1=args[1]?resolveSeriesArg(args[1]):new Array(K.length).fill(0);
+      return serCrossUnder(s0,s1);
+    }
+    return new Array(K.length).fill(NaN);
+  };
+
+  let tmpSeq=0;
+  const inlineTaCalls=(expr)=>{
+    let out=expr;
+    const re=/\bta\.(sma|ema|rma|rsi|atr|highest|lowest|crossover|crossunder)\s*\(/g;
+    let m;
+    while((m=re.exec(out))!==null){
+      const start=m.index;
+      const fnName=m[1];
+      let pStart=re.lastIndex-1;
+      let depth=0,end=-1,inStr=null;
+      for(let i=pStart;i<out.length;i++){
+        const ch=out[i];
+        if(inStr){if(ch===inStr && out[i-1]!=='\\')inStr=null;continue}
+        if(ch==='"'||ch==="'"){inStr=ch;continue}
+        if(ch==='(')depth++;
+        else if(ch===')'){depth--;if(depth===0){end=i;break}}
+      }
+      if(end===-1)throw new Error('Unclosed parenthesis in ta.'+fnName);
+      const innerArgs=out.slice(pStart+1,end);
+      const tmpName='__ta_'+(tmpSeq++);
+      S[tmpName]=evalTaSeries(fnName,innerArgs);
+      vars[tmpName]={kind:'series'};
+      out=out.slice(0,start)+tmpName+out.slice(end+1);
+      re.lastIndex=start+tmpName.length;
+    }
+    return out;
+  };
+
+  const toJsExpr=(rawExpr,i)=>{
+    let e=inlineTaCalls(rawExpr).trim();
+    e=e.replace(/\bnz\s*\(\s*([^,()]+)\s*,\s*([^()]+)\s*\)/g,'(isFinite($1)?($1):($2))');
+    e=e.replace(/\bnz\s*\(\s*([^()]+)\s*\)/g,'(isFinite($1)?($1):0)');
+    e=e.replace(/\bna\s*\(\s*([^()]+)\s*\)/g,'(!isFinite($1))');
+    e=e.replace(/\band\b/g,'&&').replace(/\bor\b/g,'||').replace(/\bnot\s+/g,'!');
+    e=e.replace(/\bmath\.abs\b/g,'Math.abs')
+       .replace(/\bmath\.max\b/g,'Math.max')
+       .replace(/\bmath\.min\b/g,'Math.min')
+       .replace(/\bmath\.sqrt\b/g,'Math.sqrt')
+       .replace(/\bmath\.pow\b/g,'Math.pow')
+       .replace(/\bmath\.round\b/g,'Math.round')
+       .replace(/\bmath\.floor\b/g,'Math.floor')
+       .replace(/\bmath\.ceil\b/g,'Math.ceil');
+
+    e=e.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]/g,(m,nm,off)=>{
+      const idx=i-(+off);
+      return idx>=0?`(__S[${JSON.stringify(nm)}]?__S[${JSON.stringify(nm)}][${idx}]:NaN)`:'NaN';
+    });
+
+    e=e.replace(/\b(open|high|low|close|volume)\b/g,m=>`__S[${JSON.stringify(m)}][${i}]`);
+    for(const k of Object.keys(vars)){
+      if(vars[k].kind==='series'){
+        const re=new RegExp(`\\b${k}\\b(?!\\s*\\[)`,'g');
+        e=e.replace(re,`__S[${JSON.stringify(k)}][${i}]`);
+      }
+    }
+
+    let openCnt=0,closeCnt=0;
+    for(const ch of e){if(ch==='(')openCnt++;else if(ch===')')closeCnt++}
+    while(closeCnt>openCnt && e.endsWith(')')){e=e.slice(0,-1).trim();closeCnt--}
+    return e;
+  };
+
+  const resolveSeriesArg=(argStr)=>{
+    const t=inlineTaCalls(argStr).trim();
     if(S[t])return S[t];
-    // Evaluate arbitrary expression across bars
     const arr=new Array(K.length).fill(NaN);
     for(let b=0;b<K.length;b++){
-      try{arr[b]=Function('__S','i','return ('+toJsExpr(t,b)+')')(S,b)}catch(_){arr[b]=NaN}
+      const js=toJsExpr(t,b);
+      try{arr[b]=Function('__S','i','return ('+js+')')(S,b)}catch(_){arr[b]=NaN}
     }
     return arr;
   };
 
   const evalScalar=(expr)=>{
-    const clean=expr.replace(/\bmath\./g,'Math.');
+    const clean=inlineTaCalls(expr).replace(/\bmath\./g,'Math.').trim();
     return Function('return ('+clean+')')();
   };
 
-  // Evaluate assignments & plots in order
-  let curCond=null, indentActive=false;
-  const parsedBlocks=[];
+  const stmts=[];
+  for(let raw of lines){
+    let ln=raw.replace(/\/\/.*$/,'').trim();
+    if(!ln||ln.startsWith('//@version')||/^(strategy|indicator|study)\s*\(/.test(ln))continue;
+    if(/^hline\s*\(/.test(ln)){
+      const inner=ln.replace(/^hline\s*\(/,'').replace(/\)\s*$/,'');
+      const a0=splitBalancedArgs(inner)[0];
+      if(a0){const v=+evalScalar(a0);if(isFinite(v))hlines.push(v)}
+      continue;
+    }
+    stmts.push(ln);
+  }
 
+  const parsedBlocks=[];
   for(let idx=0;idx<stmts.length;idx++){
     const ln=stmts[idx];
-    // Check if line starts with `if `
     if(/^if\s+/.test(ln)){
       const condPart=ln.replace(/^if\s+/,'').replace(/:$/,'').trim();
       const bodyLines=[];
-      while(idx+1<stmts.length && (/^(\s|\t)/.test(lines[stmts.length-1]) || /^strategy\.|^plot|^alert/i.test(stmts[idx+1].trim()))){
-        // Better: collect subsequent non-'if ' lines until next 'if ' or top-level var assign
+      while(idx+1<stmts.length){
         const nxt=stmts[idx+1];
-        if(/^if\s+/.test(nxt) || /^[A-Za-z_][A-Za-z0-9_]*\s*=[^=]/.test(nxt))break;
+        if(/^if\s+/.test(nxt) || /^[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^=]/.test(nxt))break;
         idx++;
         bodyLines.push(stmts[idx]);
       }
@@ -851,57 +916,34 @@ function compileAndRunPine(code,K){
       continue;
     }
 
-    // plot(...)
     if(/^plot\s*\(/.test(ln)){
-      const inner=ln.replace(/^plot\s*\(/,'').replace(/\)\s*$/,'');
-      const parts=inner.split(',').map(s=>s.trim());
-      const seriesExpr=parts[0];
+      const openIdx=ln.indexOf('(');
+      const inner=ln.slice(openIdx+1,ln.lastIndexOf(')')>-1?ln.lastIndexOf(')'):ln.length);
+      const parts=splitBalancedArgs(inner);
+      const seriesExpr=parts[0]||'close';
       const title=(parts[1]||'Plot').replace(/^["']|["']$/g,'');
       const colMatch=inner.match(/#([0-9a-fA-F]{3,8})/);
       const color=colMatch?('#'+colMatch[1]):'#38bdf8';
-      const arr=resolveSeriesArg(seriesExpr,K.length-1);
+      const arr=resolveSeriesArg(seriesExpr);
       plots.push({title,color,arr});
       continue;
     }
 
-    // Assignment: name = expr
-    const eqIdx=ln.indexOf('=');
-    if(eqIdx>0 && ln[eqIdx-1]!=='!' && ln[eqIdx-1]!=='<' && ln[eqIdx-1]!=='>' && ln[eqIdx+1]!=='='){
-      const name=ln.slice(0,eqIdx).trim();
-      let rhs=ln.slice(eqIdx+1).trim();
-
-      // Handle ta.* calls
-      const taMatch=rhs.match(/^ta\.(sma|ema|rma|rsi|atr|highest|lowest|crossover|crossunder)\s*\(\s*(.+)\s*\)$/);
-      if(taMatch){
-        const fn=taMatch[1];
-        const args=taMatch[2].split(',').map(s=>s.trim());
-        let arr;
-        if(fn==='sma')arr=serSMA(resolveSeriesArg(args[0]),+evalScalar(args[1]));
-        else if(fn==='ema')arr=serEMA(resolveSeriesArg(args[0]),+evalScalar(args[1]));
-        else if(fn==='rma')arr=serRMA(resolveSeriesArg(args[0]),+evalScalar(args[1]));
-        else if(fn==='rsi')arr=serRSI(resolveSeriesArg(args[0]),+(args[1]?evalScalar(args[1]):14));
-        else if(fn==='atr')arr=serATR(K,+evalScalar(args[0]));
-        else if(fn==='highest')arr=serHighest(resolveSeriesArg(args[0]),+evalScalar(args[1]));
-        else if(fn==='lowest')arr=serLowest(resolveSeriesArg(args[0]),+evalScalar(args[1]));
-        else if(fn==='crossover')arr=serCrossOver(resolveSeriesArg(args[0]),resolveSeriesArg(args[1]));
-        else if(fn==='crossunder')arr=serCrossUnder(resolveSeriesArg(args[0]),resolveSeriesArg(args[1]));
-        S[name]=arr;
-        vars[name]={kind:'series'};
-        continue;
-      }
-
-      // Check if rhs references series or high/low/close/open
-      if(/\b(open|high|low|close|volume)\b/.test(rhs) || Object.keys(S).some(k=>new RegExp(`\\b${k}\\b`).test(rhs))){
+    const eqMatch=ln.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^=].*)$/);
+    if(eqMatch){
+      const name=eqMatch[1].trim();
+      const rhs=eqMatch[2].trim();
+      const preparedRhs=inlineTaCalls(rhs);
+      if(/\b(open|high|low|close|volume)\b/.test(preparedRhs) || Object.keys(S).some(k=>new RegExp(`\\b${k}\\b`).test(preparedRhs))){
         const arr=new Array(K.length).fill(NaN);
         for(let b=0;b<K.length;b++){
-          try{arr[b]=Function('__S','i','return ('+toJsExpr(rhs,b)+')')(S,b)}catch(_){arr[b]=NaN}
+          const js=toJsExpr(rhs,b);
+          try{arr[b]=Function('__S','i','return ('+js+')')(S,b)}catch(_){arr[b]=NaN}
         }
         S[name]=arr;
         vars[name]={kind:'series'};
       }else{
         const val=evalScalar(rhs);
-        vars[name]={kind:'scalar',val};
-        // Also expose scalar as function/constant in expressions
         S[name]=new Array(K.length).fill(val);
         vars[name]={kind:'series'};
       }
@@ -911,8 +953,7 @@ function compileAndRunPine(code,K){
     parsedBlocks.push({type:'stmt',line:ln});
   }
 
-  // Execute blocks bar-by-bar for signals
-  const signals=[]; // {i, side: 1|-1|'EXIT', label, sl, tp}
+  const signals=[];
   const runLineOnBar=(ln,i)=>{
     const mEntry=ln.match(/strategy\.entry\s*\(\s*["']?([^,"')]+)["']?\s*,\s*strategy\.(long|short)(.*)$/i);
     if(mEntry){
@@ -947,7 +988,6 @@ function compileAndRunPine(code,K){
   return{plots,hlines,signals};
 }
 
-/* Real Backtester on K[] with Spread & Account Risk */
 function runRealBacktest(K,parsed){
   const cSym=SYM[S.k];
   const spInput=+$('mt5_spread').value;
@@ -984,7 +1024,6 @@ function runRealBacktest(K,parsed){
 
   for(let i=0;i<K.length;i++){
     const c=K[i];
-    // Check SL / TP on open trade
     if(openTrade){
       const L=openTrade.side===1;
       if(openTrade.sl!=null && (L?c.l<=openTrade.sl:c.h>=openTrade.sl)){
@@ -999,7 +1038,6 @@ function runRealBacktest(K,parsed){
       if(sg.side===0 && openTrade){
         closeTrade(openTrade,c.c,'CLOSE',i);
       }else if(sg.side===1 || sg.side===-1){
-        // Reverse if opposite signal
         if(openTrade && openTrade.side!==sg.side){
           closeTrade(openTrade,c.c,'REV',i);
         }
@@ -1113,7 +1151,6 @@ function drawClearChart(){
   const cw=RX/(V.length+4), X=i=>(i-s0)*cw+cw/2, Y=p=>CH*(1-(p-lo)/(hi-lo));
   x.font=(10.5*kk)+'px ui-monospace,Consolas,monospace';
 
-  /* 1. Grid & Right Axis */
   const steps=7,stepVal=(hi-lo)/steps;
   x.strokeStyle='rgba(30,45,71,0.55)';x.lineWidth=1*kk;
   for(let i=1;i<steps;i++){
@@ -1123,7 +1160,6 @@ function drawClearChart(){
   }
   x.strokeStyle='#1e2d47';x.beginPath();x.moveTo(RX,0);x.lineTo(RX,CH);x.moveTo(0,CH);x.lineTo(W,CH);x.stroke();
 
-  /* 2. Sessions */
   if($('sm_ss').checked && K.length>1 && K[K.length-1].t-K[K.length-2].t<4*36e5){
     for(const nm in TZ){const col=TZ[nm][3];let st=-1;
       const box=(a,b)=>{if(b<s0)return;let shi=-1e18,slo=1e18;for(let i=a;i<=b;i++){if(K[i].h>shi)shi=K[i].h;if(K[i].l<slo)slo=K[i].l}
@@ -1136,7 +1172,6 @@ function drawClearChart(){
         if(!on&&st>=0){box(st,i-1);st=-1}}}
   }
 
-  /* 3. Zones */
   const show={OB:$('sm_zo').checked,FVG:$('sm_zf').checked,IFVG:$('sm_zi').checked};
   const zs=R.zs.filter(z=>z.fresh&&show[z.kind]&&z.i<e1).slice(-12);
   for(const z of zs){
@@ -1146,7 +1181,6 @@ function drawClearChart(){
     x.fillStyle=`rgb(${col})`;x.fillText(z.kind,RX-36*kk,y0+10*kk);
   }
 
-  /* 4. Liquidity */
   if($('sm_lq').checked){
     const used=[];
     for(const q of liqMap(R).filter(q=>q.p>lo&&q.p<hi)){
@@ -1157,7 +1191,6 @@ function drawClearChart(){
     }
   }
 
-  /* 5. VWAP */
   if($('sm_vwap').checked){
     let started=false;
     x.strokeStyle='#38bdf8';x.lineWidth=1.8*kk;x.setLineDash([]);x.beginPath();
@@ -1170,7 +1203,6 @@ function drawClearChart(){
     if(started)x.stroke();
   }
 
-  /* 6. Past SMC Signals */
   if($('sm_zs').checked){
     const list=SIG.hist.filter(h=>h.k==S.k&&h.iv==SM.iv).concat(g?[g]:[]);
     for(const q of list){
@@ -1182,7 +1214,6 @@ function drawClearChart(){
     }
   }
 
-  /* 7. Candlesticks */
   const bw=Math.max(2,cw*0.68);
   V.forEach((c,j)=>{
     const xx=X(s0+j),up=c.c>=c.o,col=up?'#22c55e':'#ef4444';
@@ -1192,7 +1223,6 @@ function drawClearChart(){
     x.fillRect(xx-bw/2,Math.min(yo,yc),bw,Math.max(1.5,Math.abs(yo-yc)));
   });
 
-  /* 8. Pine Plots & Entry/Exit Signals */
   if($('sm_pn').checked && PN.result){
     for(const pl of PN.result.plots){
       let st=false;
@@ -1220,7 +1250,6 @@ function drawClearChart(){
     x.font=(10.5*kk)+'px ui-monospace,Consolas,monospace';
   }
 
-  /* 9. SMC Structure & Sweeps */
   for(const e of R.ev){
     if(e.i<s0||e.i>=e1)continue;
     const x0=X(Math.max(e.from,s0)),x1=X(e.i),y=Y(e.lvl),col=e.d>0?'#22c55e':'#ef4444';
@@ -1229,7 +1258,6 @@ function drawClearChart(){
   }
   for(const q of R.sw){if(q.i<s0||q.i>=e1)continue;x.fillStyle='#eab308';x.fillText('$',X(q.i)-3*kk,Y(q.lvl)+(q.d>0?12:-4)*kk)}
 
-  /* 10. Active Trade & Live Price Tags */
   const drawTag=(p,bgCol,txtCol,label,dash)=>{
     const y=Y(p);if(y<0||y>CH)return;
     x.strokeStyle=bgCol;x.lineWidth=1.3*kk;x.setLineDash(dash?[5*kk,4*kk]:[]);
@@ -1251,7 +1279,6 @@ function drawClearChart(){
     x.fillStyle='#eab308';x.fillText('◀ History: -'+SM.off+' bars ('+new Date(V[V.length-1].t).toISOString().substr(5,11).replace('T',' ')+' UTC)',8*kk,16*kk);
   }
 
-  /* 11. Time Axis */
   const tStep=Math.max(1,Math.round(V.length/6));
   x.fillStyle='#64748b';
   V.forEach((c,j)=>{
