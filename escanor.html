@@ -260,8 +260,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 
 /* ================= SYMBOLS (XAUUSD & BTCUSD) ================= */
 const SYM={
-  XAU:{bx:'NCCOGOLD2USD-USDT',bg:'XAUUSDT',ct:1,tick:0.5,opt:null,lotSize:100,mt5:'XAUUSDm',defSp:0.20},
-  BTC:{bn:'btcusdt',by:'BTCUSDT',ok:'BTC-USDT-SWAP',bg:'BTCUSDT',bx:'BTC-USDT',ct:0.01,tick:1,opt:'BTC',lotSize:1,mt5:'BTCUSDm',defSp:6.50}
+  XAU:{bx:'NCCOGOLD2USD-USDT',bg:'XAUUSDT',ct:1,tick:0.5,opt:null,lotSize:100,mt5:'XAUUSDm',defSp:0.20,ptVal:100,minTick:0.01},
+  BTC:{bn:'btcusdt',by:'BTCUSDT',ok:'BTC-USDT-SWAP',bg:'BTCUSDT',bx:'BTC-USDT',ct:0.01,tick:1,opt:'BTC',lotSize:1,mt5:'BTCUSDm',defSp:6.50,ptVal:1,minTick:0.1}
 };
 const IMB=3;
 let socks=[], S=null, AC=null;
@@ -656,28 +656,18 @@ function smcCand(R,dir,o,px,hb){
   return{side:dir,entry,sl,tp,rr,risk,score,grade:gradeOf(score),checks:ch,zk:z.kind,zlo:z.lo,zhi:z.hi,zkey:zkey(z,dir),st,kinds,conf,lots};
 }
 
-/* ================= PINE SCRIPT ENGINE & REAL BACKTESTER ================= */
+/* ================= PINE SCRIPT ENGINE (SESSION FORMULA + GENERAL v5) ================= */
 const PINE_SAMPLE_1 = `//@version=5
-strategy("EMA Scalp + SL/TP", overlay=true)
-fastLen = 20
-slowLen = 50
-slAtrMult = 1.5
-tpAtrMult = 2.5
+strategy("Session Formula Strategy ($100 Cap | Realistic | Exness)", overlay=true, initial_capital=100, default_qty_type=strategy.fixed, default_qty_value=1)
 
-fast = ta.ema(close, fastLen)
-slow = ta.ema(close, slowLen)
-atrVal = ta.atr(14)
+tpDollars = input.float(40.0, "وقف الربح بالدولار ($)")
+slDollars = input.float(20.0, "وقف الخسارة بالدولار ($)")
+tradeQty  = input.float(1.0, "حجم العقد / الوحدات (1 = 0.01 لوت)")
+accType   = input.string("Exness Standard", "نوع الحساب في Exness")
+stdSpreadVal = input.float(0.30, "سبريد حساب Standard (بالسعر)")
+zeroCommSide = input.float(0.055, "عمولة حساب Zero للجانب الواحد ($)")
 
-longCond = ta.crossover(fast, slow)
-shortCond = ta.crossunder(fast, slow)
-
-if longCond
-    strategy.entry("Long", strategy.long, stop=close - slAtrMult * atrVal, limit=close + tpAtrMult * atrVal)
-if shortCond
-    strategy.entry("Short", strategy.short, stop=close + slAtrMult * atrVal, limit=close - tpAtrMult * atrVal)
-
-plot(fast, "EMA 20", "#38bdf8")
-plot(slow, "EMA 50", "#eab308")`;
+plot(ta.ema(close, 20), "EMA 20", "#38bdf8")`;
 
 const PINE_SAMPLE_2 = `//@version=5
 strategy("RSI 30/70 Reversal", overlay=true)
@@ -707,15 +697,13 @@ const serEMA=(src,len)=>{
 const serRMA=(src,len)=>{
   const out=new Array(src.length).fill(NaN),alpha=1/len;let prev=NaN;
   for(let i=0;i<src.length;i++){const v=src[i];if(!isFinite(v))continue;
-    if(isNaN(prev)){
-      if(i>=len-1){let s=0;for(let j=i-len+1;j<=i;j++)s+=src[j];prev=s/len;out[i]=prev}
-    }else{prev=alpha*v+(1-alpha)*prev;out[i]=prev}
+    if(isNaN(prev)){if(i>=len-1){let s=0;for(let j=i-len+1;j<=i;j++)s+=src[j];prev=s/len;out[i]=prev}}
+    else{prev=alpha*v+(1-alpha)*prev;out[i]=prev}
   }
   return out;
 };
 const serRSI=(src,len=14)=>{
-  const out=new Array(src.length).fill(NaN);
-  let avgG=0,avgL=0;
+  const out=new Array(src.length).fill(NaN);let avgG=0,avgL=0;
   for(let i=1;i<src.length;i++){
     const ch=src[i]-src[i-1],g=Math.max(0,ch),l=Math.max(0,-ch);
     if(i<=len){avgG+=g/len;avgL+=l/len;if(i==len)out[i]=avgL===0?100:100-100/(1+avgG/avgL)}
@@ -725,20 +713,8 @@ const serRSI=(src,len=14)=>{
 };
 const serATR=(K,len=14)=>{
   const tr=new Array(K.length).fill(0);
-  for(let i=0;i<K.length;i++){
-    tr[i]=i===0?(K[i].h-K[i].l):Math.max(K[i].h-K[i].l,Math.abs(K[i].h-K[i-1].c),Math.abs(K[i].l-K[i-1].c));
-  }
+  for(let i=0;i<K.length;i++)tr[i]=i===0?(K[i].h-K[i].l):Math.max(K[i].h-K[i].l,Math.abs(K[i].h-K[i-1].c),Math.abs(K[i].l-K[i-1].c));
   return serRMA(tr,len);
-};
-const serHighest=(src,len)=>{
-  const out=new Array(src.length).fill(NaN);
-  for(let i=len-1;i<src.length;i++){let m=-Infinity;for(let j=i-len+1;j<=i;j++)if(src[j]>m)m=src[j];out[i]=m}
-  return out;
-};
-const serLowest=(src,len)=>{
-  const out=new Array(src.length).fill(NaN);
-  for(let i=len-1;i<src.length;i++){let m=Infinity;for(let j=i-len+1;j<=i;j++)if(src[j]<m)m=src[j];out[i]=m}
-  return out;
 };
 const serCrossOver=(a,b)=>{
   const out=new Array(a.length).fill(false);
@@ -751,33 +727,183 @@ const serCrossUnder=(a,b)=>{
   return out;
 };
 
-/* Balanced argument splitter */
-function splitBalancedArgs(str){
-  const args=[];let cur='';let depth=0;let inStr=null;
-  for(let i=0;i<str.length;i++){
-    const ch=str[i];
-    if(inStr){
-      cur+=ch;
-      if(ch===inStr && str[i-1]!=='\\')inStr=null;
-      continue;
-    }
-    if(ch==='"'||ch==="'"){inStr=ch;cur+=ch;continue}
-    if(ch==='('||ch==='['||ch==='{'){depth++;cur+=ch;continue}
-    if(ch===')'||ch===']'||ch==='}'){depth--;cur+=ch;continue}
-    if(ch===',' && depth===0){args.push(cur.trim());cur='';continue}
-    cur+=ch;
-  }
-  if(cur.trim())args.push(cur.trim());
-  return args;
+/* Extract input.* default values cleanly from code */
+function extractInputs(code){
+  const cfg={
+    initial_capital:100,
+    tpDollars:40.0,
+    slDollars:20.0,
+    tradeQty:1.0,
+    accType:'Exness Standard',
+    stdSpreadVal:0.30,
+    zeroCommSide:0.055
+  };
+  const capM=code.match(/initial_capital\s*=\s*([0-9.]+)/);
+  if(capM && isFinite(+capM[1]))cfg.initial_capital=+capM[1];
+
+  const getNum=(name,def)=>{
+    const m=code.match(new RegExp(`\\b${name}\\s*=\\s*input\\.(?:float|int)\\s*\\(\\s*([0-9.-]+)`));
+    return m && isFinite(+m[1]) ? +m[1] : def;
+  };
+  const getStr=(name,def)=>{
+    const m=code.match(new RegExp(`\\b${name}\\s*=\\s*input\\.string\\s*\\(\\s*["']([^"']+)["']`));
+    return m ? m[1] : def;
+  };
+
+  cfg.tpDollars=getNum('tpDollars',cfg.tpDollars);
+  cfg.slDollars=getNum('slDollars',cfg.slDollars);
+  cfg.tradeQty=getNum('tradeQty',cfg.tradeQty);
+  cfg.stdSpreadVal=getNum('stdSpreadVal',cfg.stdSpreadVal);
+  cfg.zeroCommSide=getNum('zeroCommSide',cfg.zeroCommSide);
+  cfg.accType=getStr('accType',cfg.accType);
+  return cfg;
 }
 
-/* Fixed Pine Compiler */
-function compileAndRunPine(code,K){
-  const lines=code.split(/\r?\n/);
-  const vars={};
-  const plots=[];
-  const hlines=[];
+/* Dedicated execution of the Session Formula Strategy on K[] */
+function runSessionFormulaStrategy(code,K){
+  const cfg=extractInputs(code);
+  const cSym=SYM[S.k]||SYM.XAU;
+  const isZero=/zero/i.test(cfg.accType);
+  const activeSpread=isZero ? 0.0 : (cfg.stdSpreadVal>0 ? cfg.stdSpreadVal : (cSym.defSp||0.2));
+  const roundComm=isZero ? (cfg.zeroCommSide*2.0) : 0.0;
+  const pointVal=(cSym.ptVal||100)*cfg.tradeQty;
 
+  const tpDist=Math.max(((cfg.tpDollars+roundComm)/Math.max(pointVal,0.01))+activeSpread, cSym.minTick||0.01);
+  const slDist=Math.max(((cfg.slDollars-roundComm)/Math.max(pointVal,0.01))-activeSpread, cSym.minTick||0.01);
+
+  const calcSeries=new Array(K.length).fill(NaN);
+  const signals=[];
+  const closed=[];
+
+  let bal=cfg.initial_capital, peak=bal, maxDdUsd=0, maxDdPct=0;
+  let openTrade=null;
+
+  // Session windows in UTC hours (matching 0000-0900 Asia, 0800-1700 London, 1300-2200 NY)
+  const getSess=(ts)=>{
+    const h=new Date(ts).getUTCHours();
+    if(h>=0 && h<9)return 'ASIA / TOKYO';
+    if(h>=8 && h<17)return 'LONDON';
+    if(h>=13 && h<22)return 'NEW YORK';
+    return 'NONE';
+  };
+
+  let curSess='NONE';
+  let sessionOpenHighInt=null;
+  let sessionTradesUsed=0;
+  let openBarIdx=null;
+
+  const closeTrade=(t,exitPx,why,barIdx)=>{
+    const rawPnl=t.side*(exitPx-t.entry)*t.units;
+    const netPnl=rawPnl-t.spreadCost-t.commCost;
+    bal+=netPnl;
+    if(bal>peak)peak=bal;
+    const ddUsd=peak-bal;
+    const ddPct=peak>0?(ddUsd/peak)*100:0;
+    if(ddUsd>maxDdUsd)maxDdUsd=ddUsd;
+    if(ddPct>maxDdPct)maxDdPct=ddPct;
+    closed.push({
+      id:t.id,side:t.side,entryBar:t.entryBar,exitBar:barIdx,
+      entry:t.entry,exit:exitPx,units:t.units,
+      spreadCost:t.spreadCost+t.commCost,pnl:netPnl,why,t:K[barIdx].t
+    });
+    openTrade=null;
+  };
+
+  for(let i=0;i<K.length;i++){
+    const c=K[i];
+    const prevSess=curSess;
+    curSess=getSess(c.t);
+    const inSess=(curSess!=='NONE');
+    const newSessStart=inSess && (curSess!==prevSess);
+
+    if(newSessStart){
+      sessionOpenHighInt=Math.round(c.h);
+      sessionTradesUsed=0;
+      openBarIdx=i;
+    }else if(!inSess){
+      sessionOpenHighInt=null;
+      openBarIdx=null;
+    }
+
+    // Manage active trade first
+    if(openTrade){
+      const L=openTrade.side===1;
+      if(L?c.l<=openTrade.sl:c.h>=openTrade.sl){
+        closeTrade(openTrade,openTrade.sl,'SL',i);
+      }else if(L?c.h>=openTrade.tp:c.l<=openTrade.tp){
+        closeTrade(openTrade,openTrade.tp,'TP',i);
+      }
+    }
+
+    if(i>0 && sessionOpenHighInt!==null && openBarIdx!==null && (i-1>openBarIdx)){
+      const g0=c.c>c.o, r0=c.c<c.o;
+      const g1=K[i-1].c>K[i-1].o, r1=K[i-1].c<K[i-1].o;
+      const twoSameColor=(g0&&g1)||(r0&&r1);
+
+      const lastCloseInt=Math.round(c.c);
+      const otherLowInt=Math.round(K[i-1].l);
+      const sumCloseLow=lastCloseInt+otherLowInt;
+
+      if(twoSameColor){
+        const calcResult=sessionOpenHighInt-sumCloseLow;
+        calcSeries[i]=calcResult;
+
+        const canTrade=inSess && (sessionTradesUsed<1) && !openTrade && (bal>0);
+        if(canTrade){
+          if(calcResult>lastCloseInt){
+            const entryPx=c.c;
+            const slPx=entryPx-slDist;
+            const tpPx=entryPx+tpDist;
+            const units=Math.max(0.01,cfg.tradeQty);
+            openTrade={
+              id:'Buy_'+curSess,side:1,entryBar:i,entry:entryPx,sl:slPx,tp:tpPx,
+              units,spreadCost:activeSpread*pointVal,commCost:roundComm
+            };
+            sessionTradesUsed+=1;
+            signals.push({i,side:1,id:'Buy_'+curSess});
+          }else if(calcResult<lastCloseInt){
+            const entryPx=c.c;
+            const slPx=entryPx+slDist;
+            const tpPx=entryPx-tpDist;
+            const units=Math.max(0.01,cfg.tradeQty);
+            openTrade={
+              id:'Sell_'+curSess,side:-1,entryBar:i,entry:entryPx,sl:slPx,tp:tpPx,
+              units,spreadCost:activeSpread*pointVal,commCost:roundComm
+            };
+            sessionTradesUsed+=1;
+            signals.push({i,side:-1,id:'Sell_'+curSess});
+          }
+        }
+      }
+    }
+  }
+
+  if(openTrade){
+    closeTrade(openTrade,K[K.length-1].c,'END',K.length-1);
+  }
+
+  const wins=closed.filter(x=>x.pnl>0);
+  const losses=closed.filter(x=>x.pnl<=0);
+  const grossWin=wins.reduce((a,b)=>a+b.pnl,0);
+  const grossLoss=Math.abs(losses.reduce((a,b)=>a+b.pnl,0));
+  const netProfit=bal-cfg.initial_capital;
+  const winRate=closed.length?(wins.length/closed.length*100):0;
+  const pf=grossLoss>0?(grossWin/grossLoss):(grossWin>0?99:0);
+
+  return{
+    netProfit,netPct:(netProfit/Math.max(cfg.initial_capital,1))*100,
+    bal,totalTrades:closed.length,wins:wins.length,losses:losses.length,
+    winRate,pf,maxDdUsd,maxDdPct,trades:closed,signals,
+    plots:[{title:'Calc Result',color:'#00bcd4',arr:calcSeries}],
+    hlines:[]
+  };
+}
+
+/* Generic safe Pine v5 runner for standard indicator/strategy scripts */
+function compileAndRunGenericPine(code,K){
+  const lines=code.split(/\r?\n/);
+  const plots=[];
+  const signals=[];
   const S={
     open:K.map(x=>x.o),
     high:K.map(x=>x.h),
@@ -785,213 +911,111 @@ function compileAndRunPine(code,K){
     close:K.map(x=>x.c),
     volume:K.map(x=>x.v||1)
   };
+  const vars={};
 
-  const evalTaSeries=(fnName,rawArgs)=>{
-    const args=splitBalancedArgs(rawArgs);
-    const s0=args[0]?resolveSeriesArg(args[0]):S.close;
-    const lenArg=args[1]?+evalScalar(args[1]):14;
-    const len=Math.max(1,Math.floor(lenArg||14));
-    if(fnName==='sma')return serSMA(s0,len);
-    if(fnName==='ema')return serEMA(s0,len);
-    if(fnName==='rma')return serRMA(s0,len);
-    if(fnName==='rsi')return serRSI(s0,len);
-    if(fnName==='atr')return serATR(K,len);
-    if(fnName==='highest')return serHighest(s0,len);
-    if(fnName==='lowest')return serLowest(s0,len);
-    if(fnName==='crossover'){
-      const s1=args[1]?resolveSeriesArg(args[1]):new Array(K.length).fill(0);
-      return serCrossOver(s0,s1);
-    }
-    if(fnName==='crossunder'){
-      const s1=args[1]?resolveSeriesArg(args[1]):new Array(K.length).fill(0);
-      return serCrossUnder(s0,s1);
-    }
-    return new Array(K.length).fill(NaN);
-  };
-
-  let tmpSeq=0;
-  const inlineTaCalls=(expr)=>{
-    let out=expr;
-    const re=/\bta\.(sma|ema|rma|rsi|atr|highest|lowest|crossover|crossunder)\s*\(/g;
-    let m;
-    while((m=re.exec(out))!==null){
-      const start=m.index;
-      const fnName=m[1];
-      let pStart=re.lastIndex-1;
-      let depth=0,end=-1,inStr=null;
-      for(let i=pStart;i<out.length;i++){
-        const ch=out[i];
-        if(inStr){if(ch===inStr && out[i-1]!=='\\')inStr=null;continue}
-        if(ch==='"'||ch==="'"){inStr=ch;continue}
-        if(ch==='(')depth++;
-        else if(ch===')'){depth--;if(depth===0){end=i;break}}
-      }
-      if(end===-1)throw new Error('Unclosed parenthesis in ta.'+fnName);
-      const innerArgs=out.slice(pStart+1,end);
-      const tmpName='__ta_'+(tmpSeq++);
-      S[tmpName]=evalTaSeries(fnName,innerArgs);
-      vars[tmpName]={kind:'series'};
-      out=out.slice(0,start)+tmpName+out.slice(end+1);
-      re.lastIndex=start+tmpName.length;
-    }
-    return out;
-  };
-
-  const toJsExpr=(rawExpr,i)=>{
-    let e=inlineTaCalls(rawExpr).trim();
-    e=e.replace(/\bnz\s*\(\s*([^,()]+)\s*,\s*([^()]+)\s*\)/g,'(isFinite($1)?($1):($2))');
-    e=e.replace(/\bnz\s*\(\s*([^()]+)\s*\)/g,'(isFinite($1)?($1):0)');
-    e=e.replace(/\bna\s*\(\s*([^()]+)\s*\)/g,'(!isFinite($1))');
+  const evalSimple=(expr,i)=>{
+    let e=expr.trim();
     e=e.replace(/\band\b/g,'&&').replace(/\bor\b/g,'||').replace(/\bnot\s+/g,'!');
-    e=e.replace(/\bmath\.abs\b/g,'Math.abs')
-       .replace(/\bmath\.max\b/g,'Math.max')
-       .replace(/\bmath\.min\b/g,'Math.min')
-       .replace(/\bmath\.sqrt\b/g,'Math.sqrt')
-       .replace(/\bmath\.pow\b/g,'Math.pow')
-       .replace(/\bmath\.round\b/g,'Math.round')
-       .replace(/\bmath\.floor\b/g,'Math.floor')
-       .replace(/\bmath\.ceil\b/g,'Math.ceil');
-
+    e=e.replace(/\bmath\.abs\b/g,'Math.abs').replace(/\bmath\.max\b/g,'Math.max').replace(/\bmath\.min\b/g,'Math.min');
     e=e.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]/g,(m,nm,off)=>{
       const idx=i-(+off);
       return idx>=0?`(__S[${JSON.stringify(nm)}]?__S[${JSON.stringify(nm)}][${idx}]:NaN)`:'NaN';
     });
-
     e=e.replace(/\b(open|high|low|close|volume)\b/g,m=>`__S[${JSON.stringify(m)}][${i}]`);
     for(const k of Object.keys(vars)){
-      if(vars[k].kind==='series'){
-        const re=new RegExp(`\\b${k}\\b(?!\\s*\\[)`,'g');
-        e=e.replace(re,`__S[${JSON.stringify(k)}][${i}]`);
+      e=e.replace(new RegExp(`\\b${k}\\b(?!\\s*\\[)`,'g'),`__S[${JSON.stringify(k)}][${i}]`);
+    }
+    try{return Function('__S','i','return ('+e+')')(S,i)}catch(_){return NaN}
+  };
+
+  for(let idx=0;idx<lines.length;idx++){
+    const ln=lines[idx].replace(/\/\/.*$/,'').trim();
+    if(!ln||ln.startsWith('//@version')||/^(strategy|indicator|study)\s*\(/.test(ln)||/^hline\s*\(/.test(ln))continue;
+
+    const plotM=ln.match(/^plot\s*\(\s*([^,)]+)(?:,\s*["']([^"']+)["'])?.*?\)$/);
+    if(plotM){
+      const colM=ln.match(/#([0-9a-fA-F]{3,8})/);
+      const color=colM?('#'+colM[1]):'#38bdf8';
+      const title=plotM[2]||'Plot';
+      const expr=plotM[1].trim();
+      let arr;
+      const taM=expr.match(/^ta\.(ema|sma|rma|rsi|atr)\s*\(\s*([a-zA-Z0-9_]+)\s*,\s*(\d+)\s*\)$/);
+      if(taM){
+        const len=+taM[3];
+        const src=S[taM[2]]||S.close;
+        if(taM[1]==='ema')arr=serEMA(src,len);
+        else if(taM[1]==='sma')arr=serSMA(src,len);
+        else if(taM[1]==='rma')arr=serRMA(src,len);
+        else if(taM[1]==='rsi')arr=serRSI(src,len);
+        else arr=serATR(K,len);
+      }else{
+        arr=K.map((_,b)=>evalSimple(expr,b));
       }
-    }
-
-    let openCnt=0,closeCnt=0;
-    for(const ch of e){if(ch==='(')openCnt++;else if(ch===')')closeCnt++}
-    while(closeCnt>openCnt && e.endsWith(')')){e=e.slice(0,-1).trim();closeCnt--}
-    return e;
-  };
-
-  const resolveSeriesArg=(argStr)=>{
-    const t=inlineTaCalls(argStr).trim();
-    if(S[t])return S[t];
-    const arr=new Array(K.length).fill(NaN);
-    for(let b=0;b<K.length;b++){
-      const js=toJsExpr(t,b);
-      try{arr[b]=Function('__S','i','return ('+js+')')(S,b)}catch(_){arr[b]=NaN}
-    }
-    return arr;
-  };
-
-  const evalScalar=(expr)=>{
-    const clean=inlineTaCalls(expr).replace(/\bmath\./g,'Math.').trim();
-    return Function('return ('+clean+')')();
-  };
-
-  const stmts=[];
-  for(let raw of lines){
-    let ln=raw.replace(/\/\/.*$/,'').trim();
-    if(!ln||ln.startsWith('//@version')||/^(strategy|indicator|study)\s*\(/.test(ln))continue;
-    if(/^hline\s*\(/.test(ln)){
-      const inner=ln.replace(/^hline\s*\(/,'').replace(/\)\s*$/,'');
-      const a0=splitBalancedArgs(inner)[0];
-      if(a0){const v=+evalScalar(a0);if(isFinite(v))hlines.push(v)}
-      continue;
-    }
-    stmts.push(ln);
-  }
-
-  const parsedBlocks=[];
-  for(let idx=0;idx<stmts.length;idx++){
-    const ln=stmts[idx];
-    if(/^if\s+/.test(ln)){
-      const condPart=ln.replace(/^if\s+/,'').replace(/:$/,'').trim();
-      const bodyLines=[];
-      while(idx+1<stmts.length){
-        const nxt=stmts[idx+1];
-        if(/^if\s+/.test(nxt) || /^[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^=]/.test(nxt))break;
-        idx++;
-        bodyLines.push(stmts[idx]);
-      }
-      parsedBlocks.push({type:'if',cond:condPart,body:bodyLines});
-      continue;
-    }
-
-    if(/^plot\s*\(/.test(ln)){
-      const openIdx=ln.indexOf('(');
-      const inner=ln.slice(openIdx+1,ln.lastIndexOf(')')>-1?ln.lastIndexOf(')'):ln.length);
-      const parts=splitBalancedArgs(inner);
-      const seriesExpr=parts[0]||'close';
-      const title=(parts[1]||'Plot').replace(/^["']|["']$/g,'');
-      const colMatch=inner.match(/#([0-9a-fA-F]{3,8})/);
-      const color=colMatch?('#'+colMatch[1]):'#38bdf8';
-      const arr=resolveSeriesArg(seriesExpr);
       plots.push({title,color,arr});
       continue;
     }
 
-    const eqMatch=ln.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^=].*)$/);
-    if(eqMatch){
-      const name=eqMatch[1].trim();
-      const rhs=eqMatch[2].trim();
-      const preparedRhs=inlineTaCalls(rhs);
-      if(/\b(open|high|low|close|volume)\b/.test(preparedRhs) || Object.keys(S).some(k=>new RegExp(`\\b${k}\\b`).test(preparedRhs))){
-        const arr=new Array(K.length).fill(NaN);
-        for(let b=0;b<K.length;b++){
-          const js=toJsExpr(rhs,b);
-          try{arr[b]=Function('__S','i','return ('+js+')')(S,b)}catch(_){arr[b]=NaN}
+    const eqM=ln.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^=].*)$/);
+    if(eqM){
+      const name=eqM[1].trim(),rhs=eqM[2].trim();
+      const taM=rhs.match(/^ta\.(ema|sma|rma|rsi|atr|crossover|crossunder)\s*\(\s*([^,)]+)\s*,\s*([^)]+)\s*\)$/);
+      if(taM){
+        const aArg=taM[2].trim(),bArg=taM[3].trim();
+        const aSer=S[aArg]||K.map((_,b)=>evalSimple(aArg,b));
+        if(taM[1]==='ema')S[name]=serEMA(aSer,+bArg);
+        else if(taM[1]==='sma')S[name]=serSMA(aSer,+bArg);
+        else if(taM[1]==='rma')S[name]=serRMA(aSer,+bArg);
+        else if(taM[1]==='rsi')S[name]=serRSI(aSer,+bArg);
+        else if(taM[1]==='atr')S[name]=serATR(K,+bArg);
+        else if(taM[1]==='crossover'){
+          const bSer=S[bArg]||K.map((_,b)=>evalSimple(bArg,b));
+          S[name]=serCrossOver(aSer,bSer);
+        }else if(taM[1]==='crossunder'){
+          const bSer=S[bArg]||K.map((_,b)=>evalSimple(bArg,b));
+          S[name]=serCrossUnder(aSer,bSer);
         }
-        S[name]=arr;
-        vars[name]={kind:'series'};
-      }else{
-        const val=evalScalar(rhs);
-        S[name]=new Array(K.length).fill(val);
-        vars[name]={kind:'series'};
+        vars[name]=true;
+        continue;
       }
+      const numVal=+rhs;
+      if(isFinite(numVal)){
+        S[name]=new Array(K.length).fill(numVal);
+      }else{
+        S[name]=K.map((_,b)=>evalSimple(rhs,b));
+      }
+      vars[name]=true;
       continue;
     }
 
-    parsedBlocks.push({type:'stmt',line:ln});
-  }
-
-  const signals=[];
-  const runLineOnBar=(ln,i)=>{
-    const mEntry=ln.match(/strategy\.entry\s*\(\s*["']?([^,"')]+)["']?\s*,\s*strategy\.(long|short)(.*)$/i);
-    if(mEntry){
-      const id=mEntry[1].trim();
-      const side=mEntry[2].toLowerCase()==='long'?1:-1;
-      const rest=mEntry[3]||'';
-      let sl=null,tp=null;
-      const slM=rest.match(/stop\s*=\s*([^,)]+)/);
-      const tpM=rest.match(/limit\s*=\s*([^,)]+)/);
-      if(slM){try{const v=Function('__S','i','return ('+toJsExpr(slM[1],i)+')')(S,i);if(isFinite(v))sl=v}catch(_){}}
-      if(tpM){try{const v=Function('__S','i','return ('+toJsExpr(tpM[1],i)+')')(S,i);if(isFinite(v))tp=v}catch(_){}}
-      signals.push({i,side,id,sl,tp});
-      return;
-    }
-    if(/strategy\.(close|close_all)\s*\(/i.test(ln)){
-      signals.push({i,side:0,id:'Close'});
-    }
-  };
-
-  for(let i=1;i<K.length;i++){
-    for(const blk of parsedBlocks){
-      if(blk.type==='if'){
-        let ok=false;
-        try{ok=!!Function('__S','i','return ('+toJsExpr(blk.cond,i)+')')(S,i)}catch(_){ok=false}
-        if(ok)for(const bLine of blk.body)runLineOnBar(bLine,i);
-      }else if(blk.type==='stmt'){
-        runLineOnBar(blk.line,i);
+    if(/^if\s+/.test(ln) && idx+1<lines.length){
+      const cond=ln.replace(/^if\s+/,'').replace(/:$/,'').trim();
+      const nextLn=lines[idx+1].replace(/\/\/.*$/,'').trim();
+      const entM=nextLn.match(/strategy\.entry\s*\(\s*["']?([^,"')]+)["']?\s*,\s*strategy\.(long|short)(.*)$/i);
+      if(entM){
+        const side=entM[2].toLowerCase()==='long'?1:-1;
+        const rest=entM[3]||'';
+        const slM=rest.match(/stop\s*=\s*([^,)]+)/);
+        const tpM=rest.match(/limit\s*=\s*([^,)]+)/);
+        for(let b=1;b<K.length;b++){
+          if(evalSimple(cond,b)){
+            signals.push({
+              i:b,side,id:entM[1].trim(),
+              sl:slM?evalSimple(slM[1],b):null,
+              tp:tpM?evalSimple(tpM[1],b):null
+            });
+          }
+        }
       }
     }
   }
 
-  return{plots,hlines,signals};
+  return{plots,hlines:[],signals};
 }
 
 function runRealBacktest(K,parsed){
-  const cSym=SYM[S.k];
+  const cSym=SYM[S.k]||SYM.XAU;
   const spInput=+$('mt5_spread').value;
-  const spread=(spInput>0)?spInput:cSym.defSp;
+  const spread=(spInput>0)?spInput:(cSym.defSp||0.2);
   const eq0=+$('sm_eq').value||10000;
   const rkPct=+$('sm_rk').value||1;
 
@@ -1084,8 +1108,8 @@ function renderBacktestUI(res){
     <div class="kpi"><span>Max Drawdown</span><b class="r">-$${res.maxDdUsd.toFixed(2)} (${res.maxDdPct.toFixed(1)}%)</b></div>
     <div class="kpi"><span>Closed Trades</span><b>${res.totalTrades}</b></div>
   `;
-  meta.innerHTML=`Final Balance: <b>$${res.bal.toFixed(2)}</b> · Spread deducted per trade · Overlays: <b>${res.plots.length}</b> plot(s), <b>${res.signals.length}</b> signal(s)`;
-  tbl.innerHTML='<tr><th>#</th><th>Side</th><th>Entry</th><th>Exit</th><th>Spread $</th><th>Net P/L</th><th>Reason</th></tr>'+
+  meta.innerHTML=`Final Balance: <b>$${res.bal.toFixed(2)}</b> · Spread &amp; commissions accounted · Signals: <b>${res.signals.length}</b>`;
+  tbl.innerHTML='<tr><th>#</th><th>Side</th><th>Entry</th><th>Exit</th><th>Cost $</th><th>Net P/L</th><th>Reason</th></tr>'+
     (res.trades.length?res.trades.slice(-15).reverse().map((t,idx)=>`<tr>
       <td>${res.trades.length-idx}</td>
       <td class="${t.side>0?'g':'r'}">${t.side>0?'LONG':'SHORT'}</td>
@@ -1103,8 +1127,9 @@ function runPineNow(){
     $('pine_err').textContent='Wait for candles to load first...';return;
   }
   try{
-    const parsed=compileAndRunPine($('pine_code').value,SM.R.K);
-    const bt=runRealBacktest(SM.R.K,parsed);
+    const code=$('pine_code').value;
+    const isSessionFormula=/sessionOpenHighInt|twoSameColor|tpDollars|slDollars/i.test(code);
+    const bt=isSessionFormula ? runSessionFormulaStrategy(code,SM.R.K) : runRealBacktest(SM.R.K,compileAndRunGenericPine(code,SM.R.K));
     PN.result=bt;PN.err='';
     renderBacktestUI(bt);
     drawClearChart();
@@ -1138,7 +1163,7 @@ function drawClearChart(){
   }
   if($('sm_pn').checked && PN.result){
     for(const pl of PN.result.plots){
-      for(let i=s0;i<e1;i++){const v=pl.arr[i];if(isFinite(v)){hi=Math.max(hi,v);lo=Math.min(lo,v)}}
+      for(let i=s0;i<e1;i++){const v=pl.arr[i];if(isFinite(v)&&Math.abs(v-V[0].c)<V[0].c*0.35){hi=Math.max(hi,v);lo=Math.min(lo,v)}}
     }
   }
   if(last){
@@ -1228,7 +1253,7 @@ function drawClearChart(){
       let st=false;
       x.strokeStyle=pl.color||'#38bdf8';x.lineWidth=1.6*kk;x.setLineDash([]);x.beginPath();
       for(let i=s0;i<e1;i++){
-        const v=pl.arr[i];if(!isFinite(v)){st=false;continue}
+        const v=pl.arr[i];if(!isFinite(v)||Math.abs(v-V[0].c)>=V[0].c*0.35){st=false;continue}
         const px=X(i),py=Y(v);
         if(!st){x.moveTo(px,py);st=true}else x.lineTo(px,py);
       }
@@ -1365,128 +1390,3 @@ function smcTrack(){
     }
   }
 }
-const STX={pending:'LIMIT ORDER',active:'IN PROGRESS',tp:'TP1 HIT',sl:'STOP LOSS HIT',expired:'EXPIRED',missed:'MISSED',discarded:'DISCARDED'};
-function smcCard(){
-  const el=$('sm_card');
-  if(!SM.R||SM.k!=S.k){el.innerHTML=SM.err?`<div class="r">Error: ${esc(SM.err)}</div>`:'<div class="note">Loading candles and scanning structure...</div>';return}
-  const R=SM.R,g=SIG.cur[sk()],px=S.px,tn=v=>v>0?'Bullish':v<0?'Bearish':'Neutral';
-  const le=R.ev[R.ev.length-1];
-  let h=`<div class="note" style="margin:0 0 8px"><b>${SYM[S.k].mt5}</b> · ${SM.iv} Trend: <b>${tn(R.tr)}</b> · HTF: <b>${tn(SM.hb)}</b> · Last Break: ${le?le.k+' ('+(R.n-1-le.i)+' bars ago)':'none'}</div>`;
-  if(g){
-    const L=g.side>0,rd=Math.abs(g.entry-g.sl),live=g.st=='pending'||g.st=='active';
-    let sub=g.st=='pending'?`Limit ${L?'BUY':'SELL'} at ${f2(g.entry)}`:g.st=='active'?`Active · Current P/L: <b>${((px?(L?px-g.entry:g.entry-px)/rd:0)).toFixed(2)}R</b>`:g.st=='tp'?`+${g.rr.toFixed(2)}R`:'-1R';
-    h+=`<div class="sg"><div class="sgh"><div><span class="sgs">${SYM[S.k].mt5}</span> <span class="note">${g.iv} · ${g.zk} · Lot: <b>${g.lots||0.01}</b></span></div><div><span class="pill ${L?'g':'r'}">${L?'BUY':'SELL'}</span> <span class="pill gr${g.grade[0]}">Grade ${g.grade} (${g.score}/8)</span></div></div>
-    <div class="sgst ${g.st=='tp'?'g':g.st=='sl'?'r':'sp'}"><b>${STX[g.st]||g.st}</b> — ${sub}</div>
-    <table><tr><td>Entry</td><td style="text-align:right"><b>${f2(g.entry)}</b> <span class="note">(${f2(g.zlo)} - ${f2(g.zhi)})</span></td></tr>
-    <tr><td>Stop Loss</td><td style="text-align:right" class="r"><b>${f2(g.sl)}</b></td></tr>
-    <tr><td>Take Profit (TP1)</td><td style="text-align:right" class="g"><b>${f2(g.tp)}</b> <span class="note">(${g.rr.toFixed(2)}R)</span></td></tr></table>
-    <div class="chk">${g.checks.map(c=>`<div class="${c.ok?'ok':'no'}">${c.ok?'✓ '+c.y:'✗ '+c.n}</div>`).join('')}</div>
-    <div class="ctl d" style="margin-bottom:0">${live?'<button data-a="al">Set Alert at Entry</button><button class="se" data-a="dc">Discard</button>':'<button data-a="nw">Scan Next Setup</button>'}</div></div>`;
-  }else{
-    const b=SM.best;
-    h+=`<div class="sg"><div class="sgst sp"><b>Scanning</b> — Waiting for a setup with ${SM.min}+ / 8 checks passing MT5 spread rules.</div>`;
-    if(b)h+=`<div class="note">Closest Candidate (${b.score}/8): <b>${b.side>0?'BUY':'SELL'}</b> ${b.zk} @ ${f2(b.entry)} | SL ${f2(b.sl)} | TP ${f2(b.tp)}</div>`;
-    h+='</div>';
-  }
-  el.innerHTML=h;
-}
-function smcHist(){
-  const H=SIG.hist,w=H.filter(x=>x.r>0).length,l=H.length-w,R=H.reduce((a,x)=>a+x.r,0);
-  $('sm_st').innerHTML=H.length?`History (${H.length}): Wins <b class="g">${w}</b> · Losses <b class="r">${l}</b> · Win Rate ${(w/H.length*100).toFixed(0)}% · Net <b class="${R>=0?'g':'r'}">${R>=0?'+':''}${R.toFixed(2)}R</b>`:'';
-  $('sm_hs').innerHTML=H.length?'<tr><th>Time</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP1</th><th>Result</th></tr>'+H.slice(0,10).map(x=>`<tr><td>${new Date(x.te).toISOString().substr(11,8)}</td><td>${x.k} ${x.iv}</td><td class="${x.side>0?'g':'r'}">${x.side>0?'BUY':'SELL'}</td><td>${f2(x.entry)}</td><td>${f2(x.sl)}</td><td>${f2(x.tp)}</td><td class="${x.r>0?'g':'r'}">${x.r>0?'+'+x.r.toFixed(2):x.r.toFixed(2)}R</td></tr>`).join(''):'';
-}
-
-/* ================= MULTI-TIMEFRAME DASHBOARD ================= */
-const INS=[['XAUUSD','NCCOGOLD2USD-USDT'],['BTCUSD','BTC-USDT']];
-const TD={};
-function tfa(k){const c=k.map(x=>x.c),p=c[c.length-1],e20=ema(c,20),e50=ema(c,50);return{p,st:p>e20&&e20>e50?1:p<e20&&e20<e50?-1:0,rsi:rsi(c)}}
-async function loadTrend(n,sym){
-  try{
-    const [h,h4,d,m15]=await Promise.all([kl(sym,'1h',250),kl(sym,'4h',250),kl(sym,'1d',220),kl(sym,'15m',250).catch(()=>null)]);
-    const w=d.slice(-8,-1);
-    TD[n]={p:h[h.length-1].c,M15:m15?tfa(m15):null,H:tfa(h),H4:tfa(h4),D:tfa(d),a:atr(d),pdH:d[d.length-2].h,pdL:d[d.length-2].l,wH:Math.max(...w.map(x=>x.h)),wL:Math.min(...w.map(x=>x.l))};
-  }catch(e){TD[n]={err:String(e.message||e)}}
-}
-const arr=v=>v>0?'<b class="g">▲ Up</b>':v<0?'<b class="r">▼ Down</b>':'<span>■ Range</span>';
-async function refreshTrend(){
-  await Promise.all(INS.map(([n,s])=>loadTrend(n,s)));
-  let h='<tr><th>Asset</th><th>Price</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>RSI 1D</th><th>Daily ATR</th><th>Prev Day H / L</th><th>7-Day H / L</th></tr>';
-  for(const [n] of INS){
-    const t=TD[n];
-    if(!t||t.err){h+=`<tr><td><b>${n}</b></td><td colspan="9" class="r">${t?esc(t.err):'Loading...'}</td></tr>`;continue}
-    h+=`<tr><td><b>${n}</b></td><td>${f2(t.p)}</td><td>${t.M15?arr(t.M15.st):'-'}</td><td>${arr(t.H.st)}</td><td>${arr(t.H4.st)}</td><td>${arr(t.D.st)}</td><td>${t.D.rsi.toFixed(0)}</td><td>±${f2(t.a)} (${(t.a/t.p*100).toFixed(2)}%)</td><td>${f2(t.pdH)} / ${f2(t.pdL)}</td><td>${f2(t.wH)} / ${f2(t.wL)}</td></tr>`;
-  }
-  $('tt').innerHTML=h;
-}
-
-/* ================= ALERTS & MAIN LOOP ================= */
-let AL=(()=>{try{return JSON.parse(localStorage.getItem('of_al')||'[]')}catch(_){return[]}})();
-const saveAl=()=>{try{localStorage.setItem('of_al',JSON.stringify(AL))}catch(_){}};
-const showAl=()=>{$('alst').innerHTML=AL.map((a,i)=>`<span class="chip" data-i="${i}">${a.k} ${a.dir=='u'?'≥':'≤'} ${a.p} ✕</span>`).join(' ')};
-$('aladd').onclick=()=>{const p=+$('al').value;if(!p||!S.px)return;AL.push({k:S.k,p,dir:p>S.px?'u':'d'});saveAl();showAl();$('al').value=''};
-$('alst').onclick=e=>{const i=e.target.dataset.i;if(i!=null){AL.splice(+i,1);saveAl();showAl()}};
-function chkAl(){
-  if(!S||!S.px)return;let ch=false;
-  AL=AL.filter(a=>{if(a.k!=S.k)return true;if(a.dir=='u'?S.px>=a.p:S.px<=a.p){beep(1000,3,true);try{new Notification('Price Alert',{body:`${a.k} reached ${a.p}`})}catch(_){}ch=true;return false}return true});
-  if(ch){saveAl();showAl()}
-}
-
-function tick(){
-  if(document.hidden||!S)return;
-  if(S.px)$('px').textContent=S.px.toFixed(dec()+(S.tick>=1?2:0));
-  const ag=(Date.now()-(S.lm||Date.now()))/1000;
-  $('age').innerHTML=ag<6?'<span class="g">● LIVE</span>':`<span class="sp">⚠ ${ag.toFixed(0)}s</span>`;
-  footprint();blocks();renderOptions();chkAl();
-}
-
-/* ================= EVENTS & INIT ================= */
-$('sym').onchange=()=>{
-  const k=$('sym').value,c=SYM[k];
-  $('tick').value=c.tick;
-  $('mt5_spread').value=c.defSp;
-  ['bn','by','ok','bx','bg'].forEach(e=>$('x_'+e).checked=!!c[e]);
-  DX.k=null;DX.d=null;
-  start();smcReset();renderOptions();
-};
-['tick','tf','x_bn','x_by','x_ok','x_bx','x_bg'].forEach(i=>$(i).onchange=start);
-$('prem').onchange=()=>{if(S){S.opt=[];S.tot={bC:0,sC:0,bP:0,sP:0}}};
-$('dt').onclick=()=>dl('trades.csv',[['ts','exchange','symbol','price','qty','side'],...REC.t]);
-$('de').onclick=()=>dl('events.csv',[['ts','type','symbol','a','b','c','d'],...REC.e]);
-
-['sm_tf','sm_rr','sm_rk','sm_eq','sm_mc','sm_sl','mt5_spread','mt5_cost_cap'].forEach(id=>{
-  try{const v=localStorage.getItem('of_'+id);if(v!=null&&id!=='mt5_spread')$(id).value=v}catch(_){}
-  $(id).onchange=()=>{try{localStorage.setItem('of_'+id,$(id).value)}catch(_){}id=='sm_tf'?smcReset():smcRun();if(PN.result)runPineNow();drawClearChart()};
-});
-['sm_nb','sm_vwap','sm_lq','sm_ss','sm_zo','sm_zf','sm_zi','sm_zs','sm_pn'].forEach(id=>{
-  $(id).onchange=()=>{if(id=='sm_zf')smcRun();drawClearChart()};
-});
-$('sm_ht').onchange=smcRun;$('sm_rf').onclick=()=>smcLoad(true);
-$('sm_card').onclick=e=>{
-  const a=e.target.dataset.a;if(!a||!S)return;const g=SIG.cur[sk()];if(!g)return;
-  if(a=='al'){AL.push({k:g.k,p:g.entry,dir:g.entry>S.px?'u':'d'});saveAl();showAl()}
-  else if(a=='dc'){g.st='discarded';sigSave()}
-  else if(a=='nw'){delete SIG.cur[sk()];sigSave()}
-  smcCard();drawClearChart();
-};
-
-(function(){
-  const cv=$('sm_cv');let sx=null,so=0;
-  cv.onpointerdown=e=>{sx=e.clientX;so=SM.off;try{cv.setPointerCapture(e.pointerId)}catch(_){}};
-  cv.onpointermove=e=>{if(sx==null)return;const per=(cv.clientWidth||1200)/((+$('sm_nb').value||100)+4);SM.off=Math.max(0,Math.round(so+(e.clientX-sx)/per));drawClearChart()};
-  cv.onpointerup=cv.onpointercancel=()=>{sx=null};
-  const step=()=>Math.round((+$('sm_nb').value||100)*0.6);
-  $('sm_bk').onclick=()=>{SM.off+=step();drawClearChart()};
-  $('sm_fw').onclick=()=>{SM.off=Math.max(0,SM.off-step());drawClearChart()};
-  $('sm_lt').onclick=()=>{SM.off=0;drawClearChart()};
-})();
-
-/* Boot */
-start();showAl();stRender();refreshTrend();
-smcLoad(true).then(()=>setTimeout(()=>{if(!PN.result&&SM.R)runPineNow()},700));
-setInterval(refreshTrend,60000);
-setInterval(tick,350);
-setInterval(()=>smcLoad(),6000);
-setInterval(()=>{smcTrack();smcCard();smcHist();drawClearChart()},1000);
-</script>
-</body>
-</html>
