@@ -21,11 +21,12 @@ input{flex:1;accent-color:var(--au)}
 <body>
 <div class="bar" id="top"><div id="st" aria-live="polite"></div><div id="net"></div></div>
 <div class="bar" id="bot">
-  <div class="row"><button id="mw">أونلاين بالأبيض</button><button id="mb">أونلاين بالأسود</button><button id="ml" class="on">هاتف واحد</button></div>
+  <div class="row"><button id="mw">ادعُ صديقاً</button><button id="mb">انضم برمز</button><button id="ml" class="on">هاتف واحد</button></div>
   <div class="row"><span>الزوم</span><input id="zoom" type="range" min="70" max="160" value="100" aria-label="الزوم"><button id="new" style="flex:.7">لعبة جديدة</button></div>
 </div>
 <script>onerror=m=>{document.getElementById('st').textContent='تعذّر تشغيل اللعبة: '+m}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
 const T=THREE,$=i=>document.getElementById(i),game=new Chess();
@@ -74,7 +75,7 @@ function piece(t,c){
 }
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
-let sel=null,anim=null,mode='l',db=null,unsub=null,ready=false,busy=false,armed=0;
+let sel=null,anim=null,mode='l',peer=null,conn=null,room='',ready=false,busy=false,armed=0;
 
 function draw(last){
   pieces.clear();
@@ -94,28 +95,43 @@ function showStatus(){
   $('st').textContent=game.in_checkmate()?`كش مات! فاز ${o}`:game.in_draw()||game.in_stalemate()||game.in_threefold_repetition()?'تعادل':(mode!='l'&&mode==game.turn()?'دورك':`دور ${w}`)+(game.in_check()?' – كش ملك':'');
 }
 
-/* الأونلاين */
-const DOC=()=>db.doc('games/main');
+/* الأونلاين: اتصال مباشر بين الهاتفين عبر PeerJS */
+const say=t=>$('net').textContent=t,KEY=()=>'chess_'+room;
 async function save(){
-  busy=true;
-  try{await DOC().set({pgn:game.pgn(),at:Date.now()});$('net').textContent='متصل. تظهر حركتك لصديقك.';busy=false;return true}
-  catch(e){busy=false;$('net').textContent='لم تُحفظ الحركة. تأكد من الإنترنت، ومن أن صاحب اللعبة دعاك بصلاحية التعديل.';return false}
+  if(!conn||!conn.open){say('صديقك غير متصل.');return false}
+  conn.send({pgn:game.pgn()});if(mode=='w')try{localStorage.setItem(KEY(),game.pgn())}catch(e){}return true;
 }
-async function setMode(m){
-  mode=m;sel=null;ready=false;for(const k of['w','b','l'])$('m'+k).className=k==m?'on':'';
-  if(unsub){unsub();unsub=null}
-  if(m=='l'){$('net').textContent='لاعبان على هذا الهاتف.';game.reset();draw();return}
-  th=m=='b'?Math.PI:0;$('net').textContent='جارٍ الاتصال…';
-  db=db||(window.claude?await window.claude.use('db'):null);
-  if(!db){$('net').textContent='الأونلاين غير متاح هنا. افتح رابط اللعبة وأنت مسجّل الدخول.';setTimeout(()=>mode!='l'&&setMode('l'),3500);return}
-  if(mode!=m)return;if(unsub)unsub();
-  unsub=DOC().onSnapshot(s=>{
-    ready=true;const pgn=s.exists?s.data().pgn:'';$('net').textContent='متصل. شارك الرابط مع صديقك ليختار اللون الآخر.';
-    if(typeof pgn!='string'||pgn==game.pgn())return;
-    const n=game.history().length;game.reset();if(pgn)game.load_pgn(pgn);sel=null;
-    const h=game.history({verbose:true});draw(h.length==n+1?h[h.length-1]:null);
-  },()=>{ready=false;$('net').textContent='انقطع الاتصال. اضغط على لونك من جديد.'});
-  draw();
+function receive(d){
+  if(!d||typeof d.pgn!='string'||d.pgn==game.pgn())return;
+  const n=game.history().length;game.reset();if(d.pgn)game.load_pgn(d.pgn);sel=null;
+  if(mode=='w')try{localStorage.setItem(KEY(),d.pgn)}catch(e){}
+  const h=game.history({verbose:true});draw(h.length==n+1?h[h.length-1]:null);
+}
+function wire(c){
+  conn=c;
+  c.on('open',()=>{if(c!==conn)return;ready=true;say('صديقك متصل. بالتوفيق!');if(mode=='w')c.send({pgn:game.pgn()})});
+  c.on('data',d=>c===conn&&receive(d));
+  c.on('close',()=>{if(c!==conn)return;ready=false;say(mode=='w'?'خرج صديقك. بانتظار عودته…':'انقطع الاتصال. اضغط «انضم برمز» من جديد.')});
+}
+async function share(){
+  const url=location.origin+location.pathname+'#j='+room;
+  try{if(navigator.share)await navigator.share({title:'العب معي شطرنج',url});else{await navigator.clipboard.writeText(url);say('نُسخ الرابط. أرسله لصديقك.')}}catch(e){}
+}
+function setMode(m,code){
+  if(peer)peer.destroy();peer=conn=null;ready=false;mode=m;sel=null;game.reset();
+  for(const k of['w','b','l'])$('m'+k).className=k==m?'on':'';
+  th=m=='b'?Math.PI:0;
+  if(m=='l'){history.replaceState(null,'',location.pathname);say('لاعبان على هذا الهاتف.');draw();return}
+  room=code;history.replaceState(null,'',(m=='w'?'#h=':'#j=')+room);
+  if(m=='w')try{const p=localStorage.getItem(KEY());if(p)game.load_pgn(p)}catch(e){}
+  draw();say('جارٍ الاتصال…');
+  if(!window.Peer){say('تعذّر تحميل مكتبة الاتصال. تأكد من الإنترنت.');return}
+  const p=peer=m=='w'?new Peer('ivory-chess-'+room):new Peer();
+  p.on('open',()=>{if(p!==peer)return;
+    if(m=='w')say(`رمز الغرفة: ${room} — اضغط «ادعُ صديقاً» مرة أخرى لإرسال الرابط.`);
+    else wire(p.connect('ivory-chess-'+room,{reliable:true}))});
+  p.on('connection',c=>{if(conn&&conn.open){c.on('open',()=>c.close());return}wire(c)});
+  p.on('error',e=>{if(p===peer)say(e.type=='peer-unavailable'?'الغرفة غير موجودة. تأكد أن صاحبها فاتح اللعبة.':'خطأ في الاتصال. حاول مرة أخرى.')});
 }
 async function tap(sq){
   if(busy||game.game_over()||(mode!='l'&&(!ready||game.turn()!=mode)))return;
@@ -123,7 +139,9 @@ async function tap(sq){
     if(mv){sel=null;draw(mv);if(mode!='l'&&!await save()){game.undo();draw()}return}}
   const p=game.get(sq);sel=p&&p.color==game.turn()?sq:null;mark();
 }
-$('mw').onclick=()=>setMode('w');$('mb').onclick=()=>setMode('b');$('ml').onclick=()=>setMode('l');
+$('mw').onclick=()=>{if(mode=='w')share();else setMode('w',Math.random().toString(36).slice(2,8))};
+$('mb').onclick=()=>{const c=(prompt('اكتب رمز الغرفة')||'').trim().toLowerCase();if(c)setMode('b',c)};
+$('ml').onclick=()=>setMode('l');
 $('new').onclick=()=>{
   if(Date.now()-armed>3000){armed=Date.now();$('new').textContent='اضغط للتأكيد';setTimeout(()=>$('new').textContent='لعبة جديدة',3000);return}
   armed=0;$('new').textContent='لعبة جديدة';if(mode!='l'&&!ready)return;game.reset();sel=null;draw();if(mode!='l')save()
@@ -143,7 +161,9 @@ function loop(){
   if(anim){anim.t=Math.min(1,anim.t+.06);const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,Math.sin(u*Math.PI)*.8,anim.b+(anim.z-anim.b)*u);if(anim.t==1)anim=null}
   ren.render(sc,cam);
 }
-setMode('l');loop();
+const link=location.hash.match(/^#([hj])=([a-z0-9]+)$/);
+if(link)setMode(link[1]=='h'?'w':'b',link[2]);else setMode('l');
+loop();
 </script>
 </body>
 </html>
