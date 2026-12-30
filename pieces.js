@@ -1,6 +1,6 @@
 /* مجسمات البيدق والفيل والملكة والملك (الحصان يبقى من knight.glb) */
 /* تدوير الجندي وحده فوق قاعدته. لتغيير الزاوية عدّل PAWN_TURN (بالدرجات) */
-const PAWN_TURN=-45;
+const PAWN_TURN=-60;
 function turnSoldier(geo){
  const a=geo.attributes.position,n=geo.attributes.normal,r=PAWN_TURN*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
  for(let i=0;i<a.count;i++){
