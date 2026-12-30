@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#060505">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>شطرنج الذهب والياقوت</title>
 <style>
 :root{--pn:#120d0ae8;--tx:#f5ead2;--au:#d8ae5e;--rb:#8e1220}
@@ -26,7 +29,7 @@ input[type=range]{flex:1;accent-color:var(--au)}
 <div class="bar box" id="bot">
  <div id="menu" style="display:none">
  <div class="row" style="margin:0"><button id="bNew">غرفة جديدة</button><button id="bJoin">انضم برمز</button><button id="bRooms">غرفي</button></div>
- <div class="row"><button id="bInv">ادعُ صديقاً</button><button id="bAI">العب ضد الكمبيوتر</button><button id="bLocal">هاتف واحد (لعبة جديدة)</button></div>
+ <div class="row"><button id="bInv">ادعُ صديقاً</button><button id="bAI">العب ضد الكمبيوتر</button><button id="bFree"></button><button id="bLocal">هاتف واحد (لعبة جديدة)</button></div>
  </div>
  <div class="row"><button id="bMenu">☰ القائمة</button><button id="bView">إعادة ضبط المنظر</button></div>
 </div>
@@ -129,22 +132,22 @@ const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
 let dirty=true,seen='',bot=null,sel=null,anim=null,mode='l',role='w',peer=null,conn=null,room=null,result=null,asks=[];
 const guests=new Map(),say=t=>$('net').textContent=t,side=()=>role=='b'||role=='hb'?'b':'w';
 function draw(anm){
- pieces.clear();anim=null;ren.shadowMap.needsUpdate=true;const hist=game.history({verbose:true}),last=hist[hist.length-1];
+ pieces.clear();anim=null;ren.shadowMap.needsUpdate=true;const hist=free?[]:game.history({verbose:true}),last=free?free.last:hist[hist.length-1];
  game.board().forEach((row,r)=>row.forEach((p,f)=>{if(!p)return;const sq='abcdefgh'[f]+(8-r),g=piece(p.type,p.color),[x,z]=pos(sq);g.position.set(x,0,z);g.traverse(o=>o.userData.sq=sq);pieces.add(g);
   if(anm&&last&&sq==last.to){const[a,b]=pos(last.from);anim={g,a,b,x,z,t:0}}}));
  const castle=last&&/[kq]/.test(last.flags);
  if(anim&&castle){const r=last.to[1],k=last.flags.includes('k'),to=(k?'f':'d')+r,g=pieces.children.find(o=>o.userData.sq==to),[a]=pos((k?'h':'a')+r),[x,z]=pos(to);anim.rook={g,a,x,z}}
  /* القطع الساقطة */
- const n={w:0,b:0};for(const m of hist)if(m.captured){const c=m.color=='w'?'b':'w',i=n[c]++,g=piece(m.captured,c);g.scale.setScalar(.62);g.position.set(-3.6+(i%8)*1.03,0,(c=='w'?1:-1)*(5.1+(i>7?.8:0)));pieces.add(g)}
+ const n={w:0,b:0};for(const{t,c}of free?free.x:hist.filter(m=>m.captured).map(m=>({t:m.captured,c:m.color=='w'?'b':'w'}))){const i=n[c]++,g=piece(t,c);g.scale.setScalar(.62);g.position.set(-3.6+(i%8)*1.03,0,(c=='w'?1:-1)*(5.1+(i>7?.8:0)));pieces.add(g)}
  mark();
  const who=c=>c=='w'?'الذهبي':'الفضي';
- $('st').textContent=game.in_checkmate()?'كش مات! فاز '+who(game.turn()=='w'?'b':'w'):game.game_over()?'تعادل':(mode!='l'&&role==game.turn()?'دورك':'دور '+who(game.turn()))+(game.in_check()?' – كش ملك':'')+(castle?' (تبييت: حركة قانونية للملك والقلعة)':'');
+ $('st').textContent=free?(getResult()?'أُكل الملك! فاز '+who(getResult()):'حركة حرة'):game.in_checkmate()?'كش مات! فاز '+who(game.turn()=='w'?'b':'w'):game.game_over()?'تعادل':(mode!='l'&&role==game.turn()?'دورك':'دور '+who(game.turn()))+(game.in_check()?' – كش ملك':'')+(castle?' (تبييت: حركة قانونية للملك والقلعة)':'');
 }
 function mark(){
  dirty=true;marks.clear();
  const disc=(sq,c,r,o)=>{const[x,z]=pos(sq);add(new T.CircleGeometry(r,32),new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}),x,.02,z,marks).rotation.x=-Math.PI/2};
- const l=game.history({verbose:true}).pop();if(l){disc(l.from,0xd8ae5e,.48,.3);disc(l.to,0xd8ae5e,.48,.5)}
- if(sel){disc(sel,0x35c46a,.48,.6);for(const m of game.moves({square:sel,verbose:true}))disc(m.to,m.captured?0xe0352b:0x35c46a,m.captured?.47:.17,.7)}
+ const l=free?free.last:game.history({verbose:true}).pop();if(l){disc(l.from,0xd8ae5e,.48,.3);disc(l.to,0xd8ae5e,.48,.5)}
+ if(sel){disc(sel,0x35c46a,.48,.6);if(!free)for(const m of game.moves({square:sel,verbose:true}))disc(m.to,m.captured?0xe0352b:0x35c46a,m.captured?.47:.17,.7)}
 }
 
 /* النوافذ */
@@ -163,17 +166,28 @@ function ending(){
  const title=result=='d'?'تعادل':result==mine?'🏆 مبروك، لقد فزت!':'💔 خسرت هذه المباراة';
  ask(title,'انتهت المباراة وأُغلقت الغرفة. باقي غرفك محفوظة.',[['حسناً']]);say('الغرفة مغلقة.');
 }
-const getResult=()=>!game.game_over()?null:game.in_checkmate()?(game.turn()=='w'?'b':'w'):'d';
-const load=p=>{game.reset();if(p)game.load_pgn(p);sel=null};
+const getResult=()=>{if(free){const k=free.x.find(p=>p.t=='k');return k?(k.c=='w'?'b':'w'):null}return !game.game_over()?null:game.in_checkmate()?(game.turn()=='w'?'b':'w'):'d'};
+/* الحركة الحرة: بلا أدوار ولا قيود، وأكل الملك ينهي المباراة */
+let free=null,freePref=store('free')!==false;
+const fresh=()=>freePref?'~'+JSON.stringify({fen:new Chess().fen(),x:[],last:null}):'';
+const ser=()=>free?'~'+JSON.stringify({fen:game.fen(),x:free.x,last:free.last}):game.pgn();
+const load=p=>{game.reset();free=null;sel=null;if(p&&p[0]=='~'){const o=JSON.parse(p.slice(1));game.load(o.fen);free={x:o.x,last:o.last}}else if(p)game.load_pgn(p)};
+const colorAt=s=>(game.get(s)||{}).color;
+function apply(from,to,promotion='q'){
+ if(!free)return !!game.move({from,to,promotion});
+ if(!legal(from,to))return false;const p=game.get(from),q=game.get(to);
+ if(q){free.x.push({t:q.type,c:q.color});game.remove(to)}
+ game.remove(from);game.put(p,to);free.last={from,to};return true;
+}
 
 /* صاحب الغرفة: هو الحَكَم */
 function push(anm){
- const r=rooms[room];r.pgn=game.pgn();const was=result;result=getResult();r.result=result;saveRooms();
+ const r=rooms[room];r.pgn=ser();const was=result;result=getResult();r.result=result;saveRooms();
  for(const[,g]of guests)if(g.c.open)g.c.send({t:'state',pgn:r.pgn,role:g.role,result});
  draw(anm);if(result&&!was)ending();
 }
-function move(from,to){if(result)return false;const m=game.move({from,to,promotion:'q'});if(m){sel=null;push(true)}return !!m}
-const legal=(f,t)=>game.moves({square:f,verbose:true}).some(m=>m.to==t);
+function move(from,to){if(result)return false;const m=apply(from,to);if(m){sel=null;push(true)}return !!m}
+const legal=(f,t)=>free?f!=t&&!!colorAt(f)&&colorAt(f)!=colorAt(t):game.moves({square:f,verbose:true}).some(m=>m.to==t);
 const note=(f,t)=>f+' ← '+t;
 function hostData(c,d){
  const r=rooms[room];if(!d)return;
@@ -185,20 +199,20 @@ function hostData(c,d){
   ask('طلب انضمام',name+' يريد دخول الغرفة.',[...(free?[['قبول كخصم (الفضي)',yes('b')]]:[]),['قبول كمساعد لي',yes('hw')],['قبول كمساعد للأسود',yes('hb')],['رفض',()=>c.send({t:'no',msg:'رُفض طلبك.'})]]);return;
  }
  const g=guests.get(c.uid);if(!g||g.c!==c||result)return;
- if(d.t=='move'&&g.role=='b'&&game.turn()=='b')move(d.from,d.to);
- if(d.t=='sug'&&g.role=='h'+game.turn()&&legal(d.from,d.to)){
-  const ply=game.history().length;
-  if(g.role=='hw')ask('اقتراح من '+g.name,note(d.from,d.to),[['نفّذ الحركة',()=>{if(mode=='h'&&rooms[room]===r&&ply==game.history().length)move(d.from,d.to)}],['رفض']]);
+ if(d.t=='move'&&g.role=='b'&&(free?colorAt(d.from):game.turn())=='b')move(d.from,d.to);
+ if(d.t=='sug'&&g.role=='h'+(free?colorAt(d.from):game.turn())&&legal(d.from,d.to)){
+  const ply=game.fen();
+  if(g.role=='hw')ask('اقتراح من '+g.name,note(d.from,d.to),[['نفّذ الحركة',()=>{if(mode=='h'&&rooms[room]===r&&ply==game.fen())move(d.from,d.to)}],['رفض']]);
   else{const black=[...guests.values()].find(x=>x.role=='b'&&x.c.open);if(black)black.c.send({t:'ask',from:d.from,to:d.to,name:g.name,ply});else c.send({t:'no',msg:'لاعب الفضي غير متصل.'})}
  }
 }
 function guestData(d){
  if(!d)return;const r=rooms[room];
  if(d.t=='no')return say(String(d.msg));
- if(d.t=='ask'){if(d.ply==game.history().length)ask('اقتراح من '+String(d.name),note(d.from,d.to),[['نفّذ الحركة',()=>{if(conn&&d.ply==game.history().length)conn.send({t:'move',from:d.from,to:d.to})}],['رفض']]);return}
+ if(d.t=='ask'){if(d.ply==game.fen())ask('اقتراح من '+String(d.name),note(d.from,d.to),[['نفّذ الحركة',()=>{if(conn&&d.ply==game.fen())conn.send({t:'move',from:d.from,to:d.to})}],['رفض']]);return}
  if(d.t!='state')return;
- const n=game.history().length,flip=role!=d.role;role=d.role;load(d.pgn);if(flip)th=side()=='b'?Math.PI:0;
- const was=r.result;result=d.result;Object.assign(r,{pgn:d.pgn,role,result});saveRooms();draw(game.history().length==n+1);
+ const n=game.history().length,before=game.fen(),flip=role!=d.role;role=d.role;load(d.pgn);if(flip)th=side()=='b'?Math.PI:0;
+ const was=r.result;result=d.result;Object.assign(r,{pgn:d.pgn,role,result});saveRooms();draw(free?game.fen()!=before:game.history().length==n+1);
  say('متصل. أنت: '+ROLE[role]);if(result&&!was)ending();else if(result)say('الغرفة مغلقة.');
 }
 
@@ -221,7 +235,7 @@ function open(code){
 function think(){if(mode=='a'&&bot&&!game.game_over()&&game.turn()=='b'){say('الكمبيوتر يفكر…');bot.postMessage('position fen '+game.fen());bot.postMessage('go movetime '+bot.time)}}
 function over(){result=getResult();if(!result)return;if(mode=='a')ending();else ask('انتهت المباراة',$('st').textContent,[['حسناً']])}
 function startAI(skill,time){
- local();mode='a';role='w';say('جارٍ تحميل محرك Stockfish…');
+ local();load('');draw();mode='a';role='w';say('جارٍ تحميل محرك Stockfish…');
  try{const w=bot=new Worker(URL.createObjectURL(new Blob(["importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js')"],{type:'text/javascript'})));w.time=time;
   w.onerror=()=>say('تعذّر تحميل المحرك. تأكد من الإنترنت.');
   w.onmessage=e=>{if(w!==bot)return;const t=String(e.data);if(t=='readyok'){say('دورك. أنت الذهبي.');think()}
@@ -231,25 +245,27 @@ function startAI(skill,time){
 }
 $('bAI').onclick=()=>ask('اختر المستوى','أنت تلعب بالقطع الذهبية.',[['سهل',()=>startAI(0,200)],['متوسط',()=>startAI(8,700)],['أقصى قوة',()=>startAI(20,3000)],['إلغاء']]);
 function join(code){if(!/^[a-z0-9]{4,12}$/.test(code))return say('الرمز غير صحيح.');withName(()=>{rooms[code]=rooms[code]||{t:Date.now()};saveRooms();open(code)})}
-function local(){leave();mode='l';room=null;result=null;th=0;load();setURL(location.pathname);say('لاعبان على هذا الهاتف.');draw()}
-$('bNew').onclick=()=>withName(()=>{const c=Math.random().toString(36).slice(2,8);rooms[c]={host:true,role:'w',pgn:'',members:{},t:Date.now()};saveRooms();open(c)});
+function local(){leave();mode='l';room=null;result=null;th=0;load(fresh());setURL(location.pathname);say('لاعبان على هذا الهاتف.');draw()}
+$('bNew').onclick=()=>withName(()=>{const c=Math.random().toString(36).slice(2,8);rooms[c]={host:true,role:'w',pgn:fresh(),members:{},t:Date.now()};saveRooms();open(c)});
 $('bJoin').onclick=()=>ask('انضم برمز','اكتب رمز الغرفة.',[['دخول',v=>join(v.toLowerCase())],['إلغاء']],'');
 $('bRooms').onclick=()=>{const list=Object.entries(rooms).sort((a,b)=>b[1].t-a[1].t);
  ask('غرفي',list.length?'اضغط على غرفة لفتحها.':'لا توجد غرف بعد.',[...list.map(([c,r])=>[c+' | '+(r.host?'غرفتي':'ضيف')+' | '+(r.result?'مغلقة':'محجوزة'),()=>ask('الغرفة '+c,'',[['فتح',()=>open(c)],['حذف نهائي',()=>{delete rooms[c];saveRooms();if(room==c)local()}],['رجوع']])]),['إغلاق']])};
 $('bInv').onclick=async()=>{if(!room)return say('أنشئ غرفة أولاً.');const url=location.origin+location.pathname+'#j='+room;
  try{if(navigator.share)await navigator.share({title:'العب معي شطرنج',url});else{await navigator.clipboard.writeText(url);say('نُسخ الرابط.')}}catch(e){}};
 $('bLocal').onclick=local;
+const label=()=>$('bFree').textContent=freePref?'الحركة: حرة':'الحركة: بالقانون';label();
+$('bFree').onclick=()=>{freePref=!freePref;store('free',freePref);label();local()};
 
 function tap(sq){
- if(result||game.game_over())return;
+ if(result||getResult())return;
  const t=game.turn();
- if(mode!='l'&&(side()!=t||(mode=='g'&&!(conn&&conn.open))))return;
+ if(mode!='l'&&((!free&&side()!=t)||(mode=='g'&&!(conn&&conn.open))))return;
  if(sel&&legal(sel,sq)){const from=sel;sel=null;
   if(mode=='h')move(from,sq);
-  else if(mode=='l'||mode=='a'){game.move({from,to:sq,promotion:'q'});draw(true);over();think()}
+  else if(mode=='l'||mode=='a'){apply(from,sq);draw(true);over();think()}
   else{conn.send({t:role=='b'?'move':'sug',from,to:sq});if(role!='b')say('أُرسل اقتراحك، بانتظار موافقة اللاعب الأساسي.');mark()}
   return}
- const p=game.get(sq);sel=p&&p.color==t?sq:null;mark();
+ const p=game.get(sq);sel=p&&(free?mode=='l'||p.color==side():p.color==t)?sq:null;mark();
 }
 
 /* الكاميرا واللمس */
@@ -282,6 +298,7 @@ local();
 const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
