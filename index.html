@@ -39,7 +39,7 @@ input[type=range]{flex:1;accent-color:var(--au)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 /* ضع هنا رابط قاعدة Firebase Realtime Database. إن تركته فارغاً يعمل الاتصال المباشر بين الهاتفين */
-const DB_URL='https://chess-ca176-default-rtdb.europe-west1.firebasedatabase.app';
+const DB_URL='';
 const T=THREE,$=i=>document.getElementById(i),game=new Chess();
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const setURL=u=>{try{history.replaceState(null,'',u)}catch(e){}};
@@ -220,9 +220,8 @@ function fbStart(code){
  const onRoom=ref.on('value',s=>{
   data=s.val();
   if(!data||!data.game){
-   data=null;status();
    if(host)ref.update({game:{pgn:r.pgn||'',result:r.result||null},members:r.members||{},['presence/'+uid]:true}).catch(fail);
-   return;
+   data=null;return status();
   }
   const members=data.members||{},mine=host?{role:'w'}:members[uid];
   if(host){r.members=members;
@@ -401,7 +400,10 @@ function loop(){
  head.position.copy(cam.position);if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
-freePref=false;$('bFree').style.display='none';
+let low=false;
+const quality=v=>{if(low===v)return;low=v;ren.setPixelRatio(v?.8:Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);dirty=true};
+cv.addEventListener('pointermove',()=>{if(pts.size&&moved)quality(true)});
+for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>{if(!pts.size)quality(false)});
 const link=location.hash.match(/^#([hj])=([a-z0-9]+)$/);
 local();
 const hashCode=link&&link[2];
