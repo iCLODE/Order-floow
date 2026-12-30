@@ -415,7 +415,7 @@ new T.GLTFLoader().load('knight.glb',f=>{
   const b=new T.Box3().setFromObject(m),p=b.getCenter(new T.Vector3());
   m.position.x-=p.x;m.position.z-=p.z;m.position.y-=b.min.y;
   m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.material=o.material.clone();o.material.color.set(c=='w'?'#ffd58a':'#c8d6f0')});
-  g.add(m);g.rotation.y=c=='w'?Math.PI:0;cache['n'+c]=g;
+  g.add(m);g.rotation.y=c=='w'?-Math.PI/2:Math.PI/2;cache['n'+c]=g;
  }
  draw();
 });
