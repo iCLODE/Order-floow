@@ -401,6 +401,7 @@ function loop(){
  head.position.copy(cam.position);if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
+freePref=false;$('bFree').style.display='none';
 const link=location.hash.match(/^#([hj])=([a-z0-9]+)$/);
 local();
 const hashCode=link&&link[2];
