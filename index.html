@@ -33,13 +33,14 @@ input[type=range]{flex:1;accent-color:var(--au)}
 <div id="modal"><div class="box" id="card"></div></div>
 <script>onerror=m=>{document.getElementById('st').textContent='تعذّر تشغيل اللعبة: '+m}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 /* ضع هنا رابط قاعدة Firebase Realtime Database. إن تركته فارغاً يعمل الاتصال المباشر بين الهاتفين */
-const DB_URL='';
+const DB_URL='https://chess-ca176-default-rtdb.europe-west1.firebasedatabase.app';
 const T=THREE,$=i=>document.getElementById(i),game=new Chess();
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const setURL=u=>{try{history.replaceState(null,'',u)}catch(e){}};
@@ -404,6 +405,19 @@ let low=false;
 const quality=v=>{if(low===v)return;low=v;ren.setPixelRatio(v?.8:Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);dirty=true};
 cv.addEventListener('pointermove',()=>{if(pts.size&&moved)quality(true)});
 for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>{if(!pts.size)quality(false)});
+freePref=false;$('bFree').style.display='none';
+new T.GLTFLoader().load('knight.glb',f=>{
+ for(const c of['w','b']){
+  const m=f.scene.clone(),g=new T.Group();
+  const s=new T.Box3().setFromObject(m).getSize(new T.Vector3());
+  m.scale.multiplyScalar(Math.min(2.1/s.y,1.1/Math.max(s.x,s.z)));
+  const b=new T.Box3().setFromObject(m),p=b.getCenter(new T.Vector3());
+  m.position.x-=p.x;m.position.z-=p.z;m.position.y-=b.min.y;
+  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.material=o.material.clone();o.material.color.set(c=='w'?'#ffd58a':'#c8d6f0')});
+  g.add(m);g.rotation.y=c=='w'?Math.PI:0;cache['n'+c]=g;
+ }
+ draw();
+});
 const link=location.hash.match(/^#([hj])=([a-z0-9]+)$/);
 local();
 const hashCode=link&&link[2];
