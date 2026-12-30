@@ -35,7 +35,11 @@ input[type=range]{flex:1;accent-color:var(--au)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
+/* ضع هنا رابط قاعدة Firebase Realtime Database. إن تركته فارغاً يعمل الاتصال المباشر بين الهاتفين */
+const DB_URL='https://chess-ca176-default-rtdb.europe-west1.firebasedatabase.app';
 const T=THREE,$=i=>document.getElementById(i),game=new Chess();
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const setURL=u=>{try{history.replaceState(null,'',u)}catch(e){}};
@@ -126,8 +130,8 @@ const piece=(t,c)=>(cache[t+c]=cache[t+c]||bake(build(t,c))).clone();
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
-let dirty=true,seen='',bot=null,sel=null,anim=null,mode='l',role='w',peer=null,conn=null,room=null,result=null,asks=[];
-const guests=new Map(),say=t=>$('net').textContent=t,side=()=>role=='b'||role=='hb'?'b':'w';
+let dirty=true,seen='',bot=null,sel=null,anim=null,mode='l',role='w',room=null,result=null;
+const say=t=>$('net').textContent=t,side=()=>role=='b'||role=='hb'?'b':'w';
 function draw(anm){
  pieces.clear();anim=null;ren.shadowMap.needsUpdate=true;const hist=free?[]:game.history({verbose:true}),last=free?free.last:hist[hist.length-1];
  game.board().forEach((row,r)=>row.forEach((p,f)=>{if(!p)return;const sq='abcdefgh'[f]+(8-r),g=piece(p.type,p.color),[x,z]=pos(sq);g.position.set(x,0,z);g.traverse(o=>o.userData.sq=sq);pieces.add(g);
@@ -177,58 +181,163 @@ function apply(from,to,promotion='q'){
  game.remove(from);game.put(p,to);free.last={from,to};return true;
 }
 
-/* صاحب الغرفة: هو الحَكَم */
-function push(anm){
- const r=rooms[room];r.pgn=ser();const was=result;result=getResult();r.result=result;saveRooms();
- for(const[,g]of guests)if(g.c.open)g.c.send({t:'state',pgn:r.pgn,role:g.role,result});
- draw(anm);if(result&&!was)ending();
-}
-function move(from,to){if(result)return false;const m=apply(from,to);if(m){sel=null;push(true)}return !!m}
+/* أدوات مشتركة للاتصال */
 const legal=(f,t)=>free?f!=t&&!!colorAt(f)&&colorAt(f)!=colorAt(t):game.moves({square:f,verbose:true}).some(m=>m.to==t);
 const note=(f,t)=>f+' ← '+t;
-function hostData(c,d){
- const r=rooms[room];if(!d)return;
- if(d.t=='hi'){
-  const id=String(d.uid),name=String(d.name).slice(0,20),enter=ro=>{r.members[id]={role:ro,name};saveRooms();const old=guests.get(id);if(old&&old.c!==c)old.c.close();c.uid=id;guests.set(id,{c,role:ro,name});c.send({t:'state',pgn:r.pgn,role:ro,result});say(name+' دخل: '+ROLE[ro])};
-  if(r.members[id])return enter(r.members[id].role);
-  if(result)return c.send({t:'no',msg:'هذه الغرفة مغلقة.'});
-  const free=!Object.values(r.members).some(m=>m.role=='b'),yes=ro=>()=>{if(ro=='b'&&Object.values(r.members).some(m=>m.role=='b'))return c.send({t:'no',msg:'مقعد الفضي محجوز.'});enter(ro)};
-  ask('طلب انضمام',name+' يريد دخول الغرفة.',[...(free?[['قبول كخصم (الفضي)',yes('b')]]:[]),['قبول كمساعد لي',yes('hw')],['قبول كمساعد للأسود',yes('hb')],['رفض',()=>c.send({t:'no',msg:'رُفض طلبك.'})]]);return;
- }
- const g=guests.get(c.uid);if(!g||g.c!==c||result)return;
- if(d.t=='move'&&g.role=='b'&&(free?colorAt(d.from):game.turn())=='b')move(d.from,d.to);
- if(d.t=='sug'&&g.role=='h'+(free?colorAt(d.from):game.turn())&&legal(d.from,d.to)){
-  const ply=game.fen();
-  if(g.role=='hw')ask('اقتراح من '+g.name,note(d.from,d.to),[['نفّذ الحركة',()=>{if(mode=='h'&&rooms[room]===r&&ply==game.fen())move(d.from,d.to)}],['رفض']]);
-  else{const black=[...guests.values()].find(x=>x.role=='b'&&x.c.open);if(black)black.c.send({t:'ask',from:d.from,to:d.to,name:g.name,ply});else c.send({t:'no',msg:'لاعب الفضي غير متصل.'})}
- }
+let net=null,cur='';
+function setRole(r){if(r==role)return false;role=r;th=side()=='b'?Math.PI:0;return true}
+/* استقبال حالة اللعبة من الطرف الآخر */
+function receive(pgn,res,newRole){
+ const r=rooms[room],n=game.history().length,before=game.fen(),changed=pgn!==cur,flipped=setRole(newRole),was=r.result;
+ if(changed){cur=pgn;load(pgn)}
+ result=res||null;Object.assign(r,{pgn,role,result});saveRooms();
+ if(changed||flipped||was!=result)draw(changed&&(free?game.fen()!=before:game.history().length==n+1));
+ if(result&&!was)ending();
 }
-function guestData(d){
- if(!d)return;const r=rooms[room];
- if(d.t=='no')return say(String(d.msg));
- if(d.t=='ask'){if(d.ply==game.fen())ask('اقتراح من '+String(d.name),note(d.from,d.to),[['نفّذ الحركة',()=>{if(conn&&d.ply==game.fen())conn.send({t:'move',from:d.from,to:d.to})}],['رفض']]);return}
- if(d.t!='state')return;
- const n=game.history().length,before=game.fen(),flip=role!=d.role;role=d.role;load(d.pgn);if(flip)th=side()=='b'?Math.PI:0;
- const was=r.result;result=d.result;Object.assign(r,{pgn:d.pgn,role,result});saveRooms();draw(free?game.fen()!=before:game.history().length==n+1);
- say('متصل. أنت: '+ROLE[role]);if(result&&!was)ending();else if(result)say('الغرفة مغلقة.');
+const hasBlack=m=>Object.values(m).some(x=>x.role=='b');
+function joinDialog(name,freeSeat,accept,reject){
+ ask('طلب انضمام',name+' يريد دخول الغرفة.',[...(freeSeat?[['قبول كخصم (الفضي)',()=>accept('b')]]:[]),['قبول كمساعد لي',()=>accept('hw')],['قبول كمساعد للأسود',()=>accept('hb')],['رفض',reject]]);
 }
 
-/* الاتصال */
-function leave(){if(bot)bot.terminate();bot=null;if(peer)peer.destroy();peer=conn=null;guests.clear();queue.length=0;show()}
-function open(code){
- leave();room=code;const r=rooms[code];mode=r.host?'h':'g';role=r.role||'b';load(r.pgn);result=r.result||null;th=side()=='b'?Math.PI:0;
- setURL(location.pathname+(r.host?'#h=':'#j=')+code);draw();
- if(result)say('الغرفة مغلقة.');else say('جارٍ الاتصال…');
- if(!window.Peer)return say('تعذّر تحميل مكتبة الاتصال.');
- const p=peer=r.host?new Peer('ivory-chess-'+code):new Peer();
- p.on('open',()=>{if(p!==peer)return;
-  if(r.host){if(!result)say('رمز الغرفة: '+code+' — أبقِ اللعبة مفتوحة ليدخل أصدقاؤك.');return}
-  const c=conn=p.connect('ivory-chess-'+code,{reliable:true});
-  c.on('open',()=>c.send({t:'hi',uid,name:store('name')}));c.on('data',d=>c===conn&&guestData(d));
-  c.on('close',()=>{if(c===conn&&!result)say('انقطع الاتصال. ادخل الغرفة من «غرفي».')})});
- p.on('connection',c=>{if(!r.host)return c.close();c.on('data',d=>p===peer&&hostData(c,d))});
- p.on('error',e=>{if(p===peer)say(e.type=='peer-unavailable'?'صاحب الغرفة غير متصل الآن. حاول لاحقاً من «غرفي».':e.type=='unavailable-id'?'الغرفة مفتوحة في مكان آخر. انتظر دقيقة ثم أعد فتحها.':'خطأ في الاتصال. أعد فتح الغرفة.')});
+/* 1) عبر السيرفر (Firebase): الحالة محفوظة فيه، وإعادة الاتصال تلقائية */
+let database=null;
+function fbStart(code){
+ if(!database){firebase.initializeApp({databaseURL:DB_URL});database=firebase.database()}
+ const r=rooms[code],host=!!r.host,ref=database.ref('chess/'+code),link=database.ref('.info/connected');
+ let online=false,data=null,alive=true,requested=false;const shown=new Set();
+ const fail=()=>{if(alive)say('رفض السيرفر العملية. راجع قواعد Firebase.')};
+ const status=()=>{if(!alive)return;
+  if(result)return say('الغرفة مغلقة.');
+  if(!online)return say('لا يوجد اتصال… ستتم إعادة المحاولة تلقائياً.');
+  if(!data)return say(host?'جارٍ تجهيز الغرفة…':'الغرفة غير موجودة بعد. تأكد من الرمز.');
+  const others=Object.keys(data.presence||{}).filter(k=>k!=uid).length;
+  if(!host&&!(data.members||{})[uid])return say((data.denied||{})[uid]?'رُفض طلبك.':'أُرسل طلبك، بانتظار موافقة صاحب الغرفة.');
+  say((host?'رمز الغرفة: '+code:'متصل. أنت: '+ROLE[role])+' — متصلون معك: '+others);
+ };
+ const onLink=link.on('value',s=>{online=!!s.val();
+  if(online){const me=ref.child('presence/'+uid);me.onDisconnect().remove();if(host||data)me.set(true).catch(fail)}
+  status()});
+ const onRoom=ref.on('value',s=>{
+  data=s.val();
+  if(!data||!data.game){
+   if(host)ref.update({game:{pgn:r.pgn||'',result:r.result||null},members:r.members||{},['presence/'+uid]:true}).catch(fail);
+   data=null;return status();
+  }
+  const members=data.members||{},mine=host?{role:'w'}:members[uid];
+  if(host){r.members=members;
+   for(const[id,name]of Object.entries(data.req||{})){
+    if(shown.has('r'+id))continue;shown.add('r'+id);
+    const done=extra=>{shown.delete('r'+id);if(alive)ref.update(Object.assign({['req/'+id]:null},extra)).catch(fail)};
+    joinDialog(String(name).slice(0,20),!hasBlack(members),ro=>done({['members/'+id]:{role:ro,name}}),()=>done({['denied/'+id]:true}));
+   }
+  }else if(!mine&&!requested&&!data.game.result){
+   requested=true;ref.update({['denied/'+uid]:null,['req/'+uid]:store('name')||'لاعب',['presence/'+uid]:true}).catch(fail);
+  }
+  receive(data.game.pgn||'',data.game.result,mine?mine.role:role);
+  for(const[id,q]of Object.entries(data.sug||{})){
+   if(!mine||q.role!=(mine.role=='w'?'hw':mine.role=='b'?'hb':'')||q.pgn!==cur||shown.has(q.id))continue;shown.add(q.id);
+   const clear=()=>{if(alive)ref.child('sug/'+id).remove().catch(fail)};
+   ask('اقتراح من '+String(q.name),note(q.from,q.to),[['نفّذ الحركة',()=>{if(alive&&q.pgn===cur)api.move(q.from,q.to);clear()}],['رفض',clear]]);
+  }
+  status();
+  if(online&&mine&&!(data.presence||{})[uid])ref.child('presence/'+uid).set(true).catch(fail);
+ },fail);
+ const api={
+  ready:()=>online&&!!data&&(host||!!(data.members||{})[uid]),
+  move(from,to){
+   if(!api.ready())return say('انتظر عودة الاتصال.');
+   const base=cur;if(!apply(from,to))return;const pgn=ser(),res=getResult();load(base);
+   ref.child('game').transaction(g=>g===null?g:(g.pgn||'')===base&&!g.result?{pgn,result:res}:undefined).catch(fail);
+  },
+  suggest(from,to){ref.child('sug/'+uid).set({from,to,pgn:cur,role,name:store('name')||'لاعب',id:uid+Date.now()}).then(()=>say('أُرسل اقتراحك.')).catch(fail)},
+  resume(){database.goOffline();database.goOnline()},
+  close(){alive=false;link.off('value',onLink);ref.off('value',onRoom);ref.child('presence/'+uid).remove().catch(()=>{})}
+ };
+ return api;
 }
+
+/* 2) الاتصال المباشر (PeerJS) مع إعادة محاولة ونبض */
+function peerStart(code){
+ const r=rooms[code],host=!!r.host,guests=new Map(),pending=new Map();
+ let peer=null,conn=null,timer=null,alive=true,heard=Date.now();
+ const retry=(msg,ms=3000)=>{if(!alive||timer)return;say(msg);timer=setTimeout(()=>{timer=null;start()},ms)};
+ const send=(c,m)=>{if(c&&c.open)c.send(m)};
+ const broadcast=()=>{for(const g of guests.values())send(g.c,{t:'state',pgn:r.pgn,role:g.role,result})};
+ function start(){
+  if(!alive)return;clearTimeout(timer);timer=null;
+  const old=peer;peer=conn=null;guests.clear();if(old)old.destroy();
+  heard=Date.now();if(!result)say('جارٍ الاتصال…');
+  const p=peer=host?new Peer('ivory-chess-'+code):new Peer();
+  p.on('open',()=>{if(p!==peer)return;
+   if(host){if(!result)say('رمز الغرفة: '+code+' — أبقِ اللعبة مفتوحة ليدخل أصدقاؤك.');return}
+   const c=conn=p.connect('ivory-chess-'+code,{reliable:true});
+   c.on('open',()=>{heard=Date.now();send(c,{t:'hi',uid,name:store('name')})});
+   c.on('data',d=>{if(c===conn){heard=Date.now();fromHost(d)}});
+   c.on('close',()=>{if(c===conn&&!result)retry('انقطع الاتصال… أعيد المحاولة.',1500)});
+  });
+  p.on('connection',c=>{if(!host)return c.close();c.on('data',d=>p===peer&&fromGuest(c,d))});
+  p.on('disconnected',()=>{if(p===peer&&!p.destroyed)setTimeout(()=>{if(p===peer&&!p.destroyed&&p.disconnected)p.reconnect()},1000)});
+  p.on('error',e=>{if(p!==peer)return;
+   retry(e.type=='peer-unavailable'?'صاحب الغرفة غير متصل الآن… أعيد المحاولة.':'مشكلة في الاتصال… أعيد المحاولة.',5000)});
+ }
+ function fromGuest(c,d){
+  if(!d)return;
+  if(d.t=='ping')return send(c,{t:'pong'});
+  if(d.t=='hi'){
+   const id=String(d.uid),name=String(d.name).slice(0,20);
+   const enter=(x,ro)=>{r.members[id]={role:ro,name};saveRooms();x.uid=id;guests.set(id,{c:x,role:ro,name});send(x,{t:'state',pgn:r.pgn,role:ro,result});say(name+' دخل: '+ROLE[ro])};
+   if(r.members[id])return enter(c,r.members[id].role);
+   if(result)return send(c,{t:'no',msg:'هذه الغرفة مغلقة.'});
+   const asked=pending.has(id);pending.set(id,c);if(asked)return;
+   const take=()=>{const x=pending.get(id);pending.delete(id);return alive?x:null};
+   joinDialog(name,!hasBlack(r.members),ro=>{const x=take();if(!x)return;if(ro=='b'&&hasBlack(r.members))return send(x,{t:'no',msg:'مقعد الفضي محجوز.'});enter(x,ro)},()=>send(take(),{t:'no',msg:'رُفض طلبك.'}));
+   return;
+  }
+  const g=guests.get(c.uid);if(!g||g.c!==c||result)return;
+  if(d.t=='move'&&g.role=='b'&&(free?colorAt(d.from):game.turn())=='b')api.move(d.from,d.to);
+  if(d.t=='sug'&&g.role=='h'+(free?colorAt(d.from):game.turn())&&legal(d.from,d.to)){
+   const ply=game.fen();
+   if(g.role=='hw')ask('اقتراح من '+g.name,note(d.from,d.to),[['نفّذ الحركة',()=>{if(alive&&ply==game.fen())api.move(d.from,d.to)}],['رفض']]);
+   else{const black=[...guests.values()].find(x=>x.role=='b'&&x.c.open);if(black)send(black.c,{t:'ask',from:d.from,to:d.to,name:g.name,ply});else send(c,{t:'no',msg:'لاعب الفضي غير متصل.'})}
+  }
+ }
+ function fromHost(d){
+  if(!d)return;
+  if(d.t=='no')return say(String(d.msg));
+  if(d.t=='ask'){if(d.ply==game.fen())ask('اقتراح من '+String(d.name),note(d.from,d.to),[['نفّذ الحركة',()=>{if(alive&&d.ply==game.fen())send(conn,{t:'move',from:d.from,to:d.to})}],['رفض']]);return}
+  if(d.t=='state'){receive(d.pgn,d.result,d.role);say(result?'الغرفة مغلقة.':'متصل. أنت: '+ROLE[role])}
+ }
+ const beat=setInterval(()=>{if(host||document.hidden)return;
+  if(conn&&conn.open){if(Date.now()-heard>15000)start();else send(conn,{t:'ping'})}
+  else if(!timer&&!result&&Date.now()-heard>15000)start()},5000);
+ const api={
+  ready:()=>host||!!(conn&&conn.open),
+  move(from,to){
+   if(!host)return send(conn,{t:'move',from,to});
+   if(result||!apply(from,to))return;
+   sel=null;cur=r.pgn=ser();result=r.result=getResult();saveRooms();broadcast();draw(true);if(result)ending();
+  },
+  suggest(from,to){send(conn,{t:'sug',from,to});say('أُرسل اقتراحك، بانتظار موافقة اللاعب الأساسي.')},
+  resume:start,
+  close(){alive=false;clearInterval(beat);clearTimeout(timer);const old=peer;peer=conn=null;if(old)old.destroy()}
+ };
+ start();
+ return api;
+}
+
+/* فتح الغرفة وإيقاظ الاتصال */
+function leave(){if(bot)bot.terminate();bot=null;if(net)net.close();net=null;queue.length=0;show()}
+function open(code){
+ leave();room=code;const r=rooms[code];mode=r.host?'h':'g';role=r.role||'b';cur=r.pgn||'';load(cur);result=r.result||null;th=side()=='b'?Math.PI:0;
+ setURL(location.pathname+(r.host?'#h=':'#j=')+code);draw();say('جارٍ الاتصال…');
+ if(DB_URL?!window.firebase:!window.Peer)return say('تعذّر تحميل مكتبة الاتصال. تأكد من الإنترنت ثم أعد تحميل الصفحة.');
+ try{net=DB_URL?fbStart(code):peerStart(code)}catch(e){say('تعذّر بدء الاتصال. تأكد من رابط السيرفر.')}
+}
+let hiddenAt=0;
+const wake=()=>{if(net)net.resume()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>3000)wake()});
+addEventListener('online',wake);
+addEventListener('pageshow',e=>{if(e.persisted)wake()});
 function think(){if(mode=='a'&&bot&&!game.game_over()&&game.turn()=='b'){say('الكمبيوتر يفكر…');bot.postMessage('position fen '+game.fen());bot.postMessage('go movetime '+bot.time)}}
 function over(){result=getResult();if(!result)return;if(mode=='a')ending();else ask('انتهت المباراة',$('st').textContent,[['حسناً']])}
 function startAI(skill,time){
@@ -256,11 +365,12 @@ $('bFree').onclick=()=>{freePref=!freePref;store('free',freePref);label();local(
 function tap(sq){
  if(result||getResult())return;
  const t=game.turn();
- if(mode!='l'&&((!free&&side()!=t)||(mode=='g'&&!(conn&&conn.open))))return;
+ if(mode!='l'&&((!free&&side()!=t)||((mode=='h'||mode=='g')&&!(net&&net.ready()))))return;
  if(sel&&legal(sel,sq)){const from=sel;sel=null;
-  if(mode=='h')move(from,sq);
-  else if(mode=='l'||mode=='a'){apply(from,sq);draw(true);over();think()}
-  else{conn.send({t:role=='b'?'move':'sug',from,to:sq});if(role!='b')say('أُرسل اقتراحك، بانتظار موافقة اللاعب الأساسي.');mark()}
+  if(mode=='l'||mode=='a'){apply(from,sq);draw(true);over();think()}
+  else if(role=='w'||role=='b')net.move(from,sq);
+  else net.suggest(from,sq);
+  mark();
   return}
  const p=game.get(sq);sel=p&&(free?mode=='l'||p.color==side():p.color==t)?sq:null;mark();
 }
