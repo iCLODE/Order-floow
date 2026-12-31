@@ -1,4 +1,4 @@
-/* ديكور واقعي: رقعة خشبية وطاولة وأدوات كتابة. يُحمَّل بعد pieces.js */
+/* ديكور واقعي: رقعة رخام وطاولة وأدوات كتابة. يُحمَّل بعد pieces.js */
 (()=>{
 const TOP=-.41; /* ارتفاع سطح الطاولة، تحت الرقعة مباشرة */
 /* إزالة السطح الرمادي الواسع فقط: الطاولة الخشبية تأخذ مكانه وتبقى صورة المكان (room.jpg) ظاهرة.
@@ -26,54 +26,6 @@ function place(obj,par,{s,x=0,z=0,y=TOP,turn=0,shadow=true}){
  dirty=true;return size;
 }
 
-/* ===== رقعة خشبية واقعية: قيقب وجوز مع إطار مطعّم وإحداثيات ===== */
-/* ضجيج ناعم لرسم عروق الخشب */
-const hash=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)};
-const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g),a=hash(i,j),b=hash(i+1,j),c=hash(i,j+1),d=hash(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
-const MAPLE=[[214,176,122],[170,124,74]],WALNUT=[[88,52,32],[34,18,10]],FRAME=[[70,36,20],[22,10,5]];
-/* يرسم قطعة خشب واحدة. vert: اتجاه العروق، seed: حتى تختلف كل قطعة عن الأخرى */
-function plank(g,x0,y0,w,h,[lo,hi],seed,vert){
- const im=g.createImageData(w,h),d=im.data;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const al=(vert?y:x)/128,ac=(vert?x:y)/128;
-  const bend=noise(al*.9+seed,ac*2)*.9+noise(al*2+seed,ac*5)*.15;
-  const ring=Math.pow(.5+.5*Math.sin((ac*5+bend+seed)*6.283),3);
-  const fibre=noise(al*6+seed,ac*90)-.5,cloud=noise(al*1.5+seed*3,ac*1.5)-.5;
-  const k=Math.max(0,Math.min(1,ring*.4+fibre*.6+cloud*.6+.18)),i=(y*w+x)*4;
-  for(let c=0;c<3;c++)d[i+c]=lo[c]+(hi[c]-lo[c])*k;
-  d[i+3]=255;
- }
- g.putImageData(im,x0,y0);
-}
-const wooden=(map,r=.5)=>new T.MeshStandardMaterial({map,color:col("#d4d4d4"),roughness:r,metalness:0,envMapIntensity:.45});
-const flat=(w,d,m,x,y,z)=>{const p=add(new T.PlaneGeometry(w,d),m,x,y,z);p.rotation.x=-Math.PI/2;return p};
-
-/* المربعات الأربعة والستون في صورة واحدة */
-const squares=tex(1024,1024,g=>{
- for(let r=0;r<8;r++)for(let f=0;f<8;f++){const dark=(r+f)%2;plank(g,f*128,r*128,128,128,dark?WALNUT:MAPLE,hash(r+1,f+1)*40,!dark)}
- g.strokeStyle='rgba(30,15,5,.55)';g.lineWidth=1.5;
- for(let i=0;i<=8;i++){g.beginPath();g.moveTo(i*128,0);g.lineTo(i*128,1024);g.moveTo(0,i*128);g.lineTo(1024,i*128);g.stroke()}
-});
-flat(8,8,wooden(squares,.45),0,.012,0);
-
-/* الإطار: أربعة ألواح بارزة قليلاً وخط تطعيم فاتح */
-const rail=(seed,vert)=>wooden(tex(vert?128:1024,vert?1024:128,g=>plank(g,0,0,vert?128:1024,vert?1024:128,FRAME,seed,vert)),.42);
-const sideA=rail(3,false),sideB=rail(9,false),sideC=rail(15,true),sideD=rail(21,true);
-bx(9.34,.13,.66,sideA,0,-.03,4.34);bx(9.34,.13,.66,sideB,0,-.03,-4.34);
-bx(.66,.13,8.02,sideC,4.34,-.03,0);bx(.66,.13,8.02,sideD,-4.34,-.03,0);
-const inlay=new T.MeshStandardMaterial({color:col('#d9b878'),roughness:.4,metalness:.3});
-for(const[s,t]of[[8.08,.03],[9.08,.02]])for(const q of[-1,1]){bx(s,.012,t,inlay,0,.033,q*s/2);bx(t,.012,s,inlay,q*s/2,.033,0)}
-
-/* الإحداثيات، مقروءة من جهة كل لاعب */
-const label=(txt,x,z,turn)=>{const m=flat(.34,.34,new T.MeshBasicMaterial({map:tex(64,64,g=>{g.fillStyle='#e8cf9a';g.font='bold 44px Georgia,serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,32,34)}),transparent:true,depthWrite:false}),x,.042,z);m.rotation.z=turn};
-for(let i=0;i<8;i++){const k=i-3.5,a='abcdefgh'[i],n=String(8-i);
- label(a,k,4.34,0);label(a,k,-4.34,Math.PI);label(n,-4.34,k,0);label(n,4.34,k,Math.PI)}
-
-/* صينيتا القطع المأكولة: جوخ داكن بدل الأخضر الفاتح */
-const felt=tex(256,64,g=>{g.fillStyle='#18301f';g.fillRect(0,0,256,64);for(let i=0;i<2500;i++){g.fillStyle=Math.random()<.5?'#0b180f':'#2b4a34';g.fillRect(Math.random()*256,Math.random()*64,1.5,1.5)}});
-for(const z of[-5.65,5.65])flat(8.3,1.65,new T.MeshStandardMaterial({map:felt,roughness:1,envMapIntensity:.2}),0,-.002,z);
-dirty=true;
-
 const L=new T.GLTFLoader();
 const load=(name,fn)=>L.load(name+'.glb',f=>{fn(f.scene);dirty=true},undefined,()=>say('تعذّر تحميل '+name+'.glb'));
 
@@ -82,6 +34,31 @@ load('sm_pokertable',m=>{
  const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=40/size.x;
  place(m,sc,{s,y:TOP-size.y*s,shadow:false});
 });
+
+/* ===== رقعة الرخام: board.glb من مجسم "A Beautiful Game" (Khronos glTF Sample Assets، رخصة CC BY 4.0) =====
+   © 2020 ASWF / MaterialX Project، تحويل glTF: Ed Mackey */
+const oldBoard=sc.children.filter(o=>o.isMesh&&!o.userData.sq&&o.position.x===0&&[0,5.65].includes(Math.abs(o.position.z)));
+load('board',m=>{
+ m.updateMatrixWorld(true);
+ const box=new T.Box3().setFromObject(m);
+ /* ارتفاع سطح اللعب داخل المجسم */
+ const hit=new T.Raycaster(new T.Vector3(.031,1,.031),new T.Vector3(0,-1,0)).intersectObject(m,true)[0];
+ const surface=(hit?hit.point.y:box.max.y)-box.min.y;
+ const k=1/.0624,ky=(.012-TOP)/surface; /* كل مربع = وحدة واحدة */
+ m.scale.set(k,ky,k);m.position.y=TOP-box.min.y*ky;
+ m.traverse(o=>{if(o.isMesh){o.raycast=()=>{};o.material.map.anisotropy=8;o.material.color.copy(col("#c4c4c4"))}});
+ sc.add(m);
+ /* لا تُحذف الرقعة القديمة إلا بعد وصول الجديدة. المربعات تبقى مخفية لاستقبال اللمس */
+ oldBoard.forEach(o=>sc.remove(o));sqL.visible=sqD.visible=false;
+ draw();
+});
+/* القطع المأكولة توضع على الطاولة بجانب الرقعة الجديدة */
+const drawPieces=draw;
+draw=anm=>{drawPieces(anm);for(const g of pieces.children)if(g.scale.x<.7){g.position.y=TOP;g.position.z+=Math.sign(g.position.z)*1.2}};
+
+/* ذكر صاحب المجسم كما تشترط الرخصة */
+const credit=document.createElement('div');credit.style.cssText='font-size:10px;opacity:.7;margin-top:6px';
+credit.textContent='Chessboard: "A Beautiful Game" © ASWF, Ed Mackey (CC BY 4.0)';credit.dir='ltr';$('menu').appendChild(credit);
 
 /* أدوات الكتابة في الطرف القريب، أمام أغراضك القديمة */
 load('stationery',m=>{
