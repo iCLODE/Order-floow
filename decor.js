@@ -79,7 +79,7 @@ const load=(name,fn)=>L.load(name+'.glb',f=>{fn(f.scene);dirty=true},undefined,(
 
 /* طاولة البوكر: قطرها 30 وحدة وسطحها عند TOP. لتكبيرها أو تصغيرها غيّر الرقم 30 */
 load('sm_pokertable',m=>{
- const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=30/size.x;
+ const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=40/size.x;
  place(m,sc,{s,y:TOP-size.y*s,shadow:false});
 });
 
