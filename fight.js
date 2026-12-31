@@ -141,7 +141,9 @@ function walk(move){
  const[vx,vz]=pos(move.flags.includes('e')?move.to[0]+move.from[1]:move.to);
  const statue=pieces.children.find(o=>o.userData.sq==move.to);
  const{body:hero,base,cut}=split(statue,move.piece);statue.visible=false;sc.add(base,hero);
- base.quaternion.copy(statue.quaternion);
+ base.quaternion.copy(statue.quaternion);hero.quaternion.copy(statue.quaternion);
+ /* توضع في مربع البداية فوراً، حتى لا تومض وسط الرقعة قبل أول إطار */
+ base.position.set(x1,0,z1);hero.position.set(x1,cut,z1);
  let victim=null,loser=null,bits=null;
  if(eat){
   loser=pieces.children[pieces.children.length-1];loser.visible=false;
