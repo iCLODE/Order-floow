@@ -100,11 +100,12 @@ function pose(body,q){
  const v=[0,0,0],n=[0,0,0],p=new T.Vector3();let low=Infinity;
  for(const m of body.children){
   const L=m.userData.legs;
-  if(L){const P=m.geometry.attributes.position,N=m.geometry.attributes.normal,H=L.H;
+  if(L){const P=m.geometry.attributes.position,N=m.geometry.attributes.normal;
    for(const i of L.ids){
-    for(let c=0;c<3;c++){v[c]=L.p[i*3+c]/H;n[c]=L.n[i*3+c]}
+    for(let c=0;c<3;c++){v[c]=L.p[i*3+c];n[c]=L.n[i*3+c]}
     legs(v,n,q,L.type);
-    P.setXYZ(i,v[0]*H,v[1]*H,v[2]*H);N.setXYZ(i,n[0],n[1],n[2]);if(v[1]*H<low)low=v[1]*H;
+    p.set(v[0],v[1],v[2]).applyMatrix4(L.rel);P.setXYZ(i,p.x,p.y,p.z);if(p.y<low)low=p.y;
+    p.set(n[0],n[1],n[2]).transformDirection(L.rel);N.setXYZ(i,p.x,p.y,p.z);
    }
    P.needsUpdate=N.needsUpdate=true;continue;
   }
@@ -126,13 +127,14 @@ function split(hero,type){
  if(type=='k'||type=='b'||type=='q'){ /* الملك والوزير بكامل الدقة: تُحرَّك رؤوس الساقين فقط */
   const body=new T.Group();
   hero.traverse(o=>{if(!o.isMesh)return;
-   const g=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
-   g.computeBoundingBox();const H=g.boundingBox.max.y,P=g.attributes.position,N=g.attributes.normal,ids=[];
-   for(let i=0;i<P.count;i++){const x=P.getX(i)/H,y=P.getY(i)/H,z=P.getZ(i)/H;
+   const rel=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld),g=o.geometry.clone();
+   const P=g.attributes.position,N=g.attributes.normal,ids=[];
+   for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
     if(type=='k'?(y<.45&&Math.hypot(x-.137-.056*y,z-.052-.07*y)>.03&&(y<.12||z>-.1)) /* دون العصا المائلة والعباءة */
      :type=='q'?y<.45:(y<.41&&z<.1&&!(x>.09&&y>.3)&&!(x<-.17&&y>.32)))ids.push(i)} /* دون الترس والسيف */
+   const p0=P.array.slice(),n0=N.array.slice();g.applyMatrix4(rel);
    const m=new T.Mesh(g,o.material.clone());m.frustumCulled=false;
-   m.userData.legs={type,ids,H,p:P.array.slice(),n:N.array.slice()};body.add(m);
+   m.userData.legs={type,ids,rel,p:p0,n:n0};body.add(m);
   });
   return{body,base:new T.Group(),cut:0};
  }
@@ -197,7 +199,7 @@ function walk(move){
  const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph),k,ph});
  const hop=a=>({l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0});
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
- const STEP=cut?.8:.001,WALK=STEP+Math.min(2.4,.9+stop.distanceTo(down)*.52),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
+ const STEP=cut?.8:.001,WALK=STEP+Math.min(4,.9+stop.distanceTo(down)*.45),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
  let t=0,last=performance.now(),done=false;
  const finish=()=>{
   if(done)return;done=true;busy=false;block.remove();sc.remove(hero,base);if(victim)sc.remove(victim);
@@ -215,7 +217,7 @@ function walk(move){
     const u=t/STEP,a=Math.sin(u*Math.PI);q=hop(a);
     hero.position.lerpVectors(start,down,u);hero.position.y=cut*(1-u*u)+a*.18;tilt(a*.2);
    }else if(t<WALK){
-    const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round((WALK-STEP)*1.1)),ramp(0,.12,u)*ramp(1,.88,u));
+    const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round(stop.distanceTo(down)*1.2)),ramp(0,.12,u)*ramp(1,.88,u));
     hero.position.lerpVectors(down,stop,u);hero.position.y=0;tilt(.06);ground=true;
     if(move.piece=='q'){const w=q.k*Math.sin(q.ph);hero.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),.035*w))} /* تمايل خفيف مع كل خطوة */
     if(!eat)base.position.lerpVectors(start,end,u); /* المنصة تتبعه */
@@ -292,9 +294,8 @@ window.draw=anm=>{
  if(!anm||free)return;
  const m=game.history({verbose:true}).pop();
  /* الجندي والملك فقط؛ بقية القطع تتحرك كالقلعة */
- const far=m?Math.max(Math.abs(m.from.charCodeAt(0)-m.to.charCodeAt(0)),Math.abs(m.from[1]-m.to[1])):0;
  const leap=m&&m.piece=='n'&&m.captured;
- if(m&&!m.promotion&&(leap||m.piece=='p'||m.piece=='k'||((m.piece=='b'||m.piece=='q')&&(m.captured||far<=2)))){
+ if(m&&!m.promotion&&(leap||m.piece=='p'||m.piece=='k'||m.piece=='b'||m.piece=='q')){
   busy=true;try{leap?slam(m):walk(m)}catch(e){busy=false;say('خطأ: '+e.message);original(false)}
  }
 };
