@@ -34,7 +34,7 @@ function shatter(obj,dir){
 }
 
 /* فصل التمثال عن منصته: ارتفاع المنصة كنسبة من طول كل قطعة (الفيل يُقدَّر تلقائياً) */
-const BASE_CUT={p:.2925,q:.29,k:.29,n:.237};
+const BASE_CUT={p:0,q:.29,k:.29,n:.237};
 /*RIG*/
 /* مفاصل الجندي p.glb بإحداثيات المجسم: ورك وركبة لكل ساق، وكتف ذراع السيف */
 const ramp=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
@@ -43,25 +43,21 @@ function turn(v,n,py,pz,a){ /* دوران حول محور أفقي جانبي */
  if(!a)return;const c=Math.cos(a),s=Math.sin(a),y=v[1]-py,z=v[2]-pz,ny=n[1],nz=n[2];
  v[1]=py+y*c-z*s;v[2]=pz+y*s+z*c;n[1]=ny*c-nz*s;n[2]=ny*s+nz*c;
 }
-/* الجندي الجديد: الإحداثيات نسبة من طوله فوق المنصة */
+/* الجندي الروماني soldier.glb: طوله 1 وقدماه عند الصفر ووجهه نحو +z، بلا منصة */
 function soldier(v,n,q){
- const S=.693,OX=.019,OY=.29,OZ=-.142,x=(v[0]-OX)/S,y=(v[1]-OY)/S,z=(v[2]-OZ)/S;
- if(y<.46&&!(x>.095&&y>.29)){ /* الساقان دون الدرع */
-  const side=ramp(-.04,.04,x),mix=i=>q.l[i]*(1-side)+q.r[i]*side,pz=OZ-.05*S;
-  turn(v,n,OY+.23*S,pz,mix(1)*ramp(.27,.19,y));
-  turn(v,n,OY+.38*S,pz,mix(0)*ramp(.46,.32,y));
- }else{ /* ذراع السيف */
-  /* المسافة من خط (العضد ثم الساعد) */
-   near=(a,b,r)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[x-a[0],y-a[1],z-a[2]],
+ const x=v[0],y=v[1],z=v[2];
+ if(y<.45&&!(x>.13&&y>.28)){ /* الساقان دون الترس */
+  const side=ramp(-.03,.03,x),mix=i=>q.l[i]*(1-side)+q.r[i]*side;
+  turn(v,n,.27,-.03,mix(1)*ramp(.30,.23,y));
+  turn(v,n,.45,-.03,mix(0)*ramp(.45,.31,y));
+ }else{ /* ذراع السيف واليد والنصل */
+  const near=(a,b,r)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[x-a[0],y-a[1],z-a[2]],
     u=Math.max(0,Math.min(1,(w[0]*d[0]+w[1]*d[1]+w[2]*d[2])/(d[0]*d[0]+d[1]*d[1]+d[2]*d[2])));
     return 1-ramp(r,r+.025,Math.hypot(w[0]-d[0]*u,w[1]-d[1]*u,w[2]-d[2]*u))},
-   elbow=[-.24,.62,-.09];
-  const arm=x<-.14?Math.max(near([-.2,.74,-.11],elbow,.055),near(elbow,[-.235,.53,0],.055)):0,
-  /* السيف: كل ما يقع قرب الخط من القبضة إلى رأس النصل */
-   ax=-.25,ay=.52,az=-.02,bx=.29,by=.055,bz=.25,
-   u=Math.max(-.1,Math.min(1.15,((x-ax)*bx+(y-ay)*by+(z-az)*bz)/(bx*bx+by*by+bz*bz))),
-   sword=1-ramp(.065,.085,Math.hypot(x-ax-bx*u,y-ay-by*u,z-az-bz*u));
-  turn(v,n,OY+.75*S,OZ-.1*S,q.arm*Math.max(arm,sword));
+   elbow=[-.235,.65,-.05],hand=[-.23,.53,0];
+  const arm=x<-.14?Math.max(near([-.19,.75,-.04],elbow,.055),near(elbow,hand,.055)):0,
+   sword=near(hand,[.05,.575,.235],.045);
+  turn(v,n,.75,-.04,q.arm*Math.max(arm,sword));
  }
 }
 function joint(v,n,q,type){
@@ -117,14 +113,15 @@ function split(hero,type){
  }
  const area=b=>b.isEmpty()?0:(b.max.x-b.min.x)*(b.max.z-b.min.z),wide=Math.max(...sl.slice(0,4).map(area));
  let cut=(BASE_CUT[type]||0)*H;
- if(!cut){const i=sl.findIndex((b,i)=>i>2&&i<N/2&&area(b)<wide*.6);cut=i<0?H*.22:i*H/N+.01}
+ if(type!='p'&&!cut){const i=sl.findIndex((b,i)=>i>2&&i<N/2&&area(b)<wide*.6);cut=i<0?H*.22:i*H/N+.01}
  const body=new T.Group(),base=new T.Group();
  for(const p of parts){
   for(const[group,low]of[[base,true],[body,false]]){
+   if(type=='p'&&low)continue; /* لا منصة للجندي */
    const x=new T.BufferGeometry();
    for(const[name,a]of Object.entries(p.g.attributes)){
     const data=[],get=['getX','getY','getZ','getW'];
-    p.tris.forEach((t,j)=>{if(((t[0].y+t[1].y+t[2].y)/3<cut)!==low)return;
+    p.tris.forEach((t,j)=>{if(((type!='p'&&(t[0].y+t[1].y+t[2].y)/3<cut))!==low)return;
      for(let k=0;k<3;k++)for(let c=0;c<a.itemSize;c++)data.push(a[get[c]](j*3+k))});
     x.setAttribute(name,new T.Float32BufferAttribute(data,a.itemSize,a.normalized));
    }
@@ -153,14 +150,14 @@ function walk(move){
  anim=null;
  const start=new T.Vector3(x1,0,z1),end=new T.Vector3(x2,0,z2),goal=new T.Vector3(vx,0,vz);
  const dir=goal.clone().sub(start).normalize(),side=new T.Vector3(dir.z,0,-dir.x),up=new T.Vector3(0,1,0);
- const down=start.clone().addScaledVector(dir,.42),stop=goal.clone().addScaledVector(dir,eat?-.6:-.45);
+ const down=start.clone().addScaledVector(dir,cut?.42:0),stop=goal.clone().addScaledVector(dir,eat?-.6:-.45);
  /* المجسم وجهه نحو +z، فيدار مباشرة نحو الهدف */
  const yaw=Math.atan2(dir.x,dir.z);
  const tilt=a=>hero.quaternion.setFromAxisAngle(up,yaw).premultiply(new T.Quaternion().setFromAxisAngle(side,a));
  const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
  const hop=a=>({l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0});
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
- const STEP=.8,WALK=STEP+Math.min(3.2,1.2+stop.distanceTo(down)*.7),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
+ const STEP=cut?.8:.001,WALK=STEP+Math.min(3.2,1.2+stop.distanceTo(down)*.7),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
  let t=0,last=performance.now(),done=false;
  const finish=()=>{
   if(done)return;done=true;busy=false;block.remove();sc.remove(hero,base);if(victim)sc.remove(victim);
@@ -197,6 +194,7 @@ function walk(move){
      base.position.copy(end);
      hero.position.copy(stop);if(eat)hero.position.addScaledVector(dir,.35);
      hero.position.lerp(end,c);hero.position.y=cut*c+a*.3;tilt(0);
+     if(!cut){q=gait(c*Math.PI*2,a);hero.position.y=0;ground=true} /* الجندي يمشي إلى مربعه */
     }
    }
    if(bits)for(const b of bits){
