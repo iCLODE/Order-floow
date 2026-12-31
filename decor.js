@@ -9,6 +9,10 @@ if(floor)sc.remove(floor);
 /* حذف ساعة الشطرنج والدفتر الأحمر (الطرف البعيد) والعلبة الصفراء */
 for(const o of[...sc.children])if(o.isMesh&&(o.position.z<-7||(o.position.x<-6&&Math.abs(o.position.z+4.6)<.1)))sc.remove(o);
 
+/* حذف الكاميرا وكوب القهوة والعلبة الخضراء */
+const removeAt=[[-2.6,9.2],[6.5,-1],[6.3,-4.8]];
+for(const o of[...sc.children])if(o.isMesh&&removeAt.some(([x,z])=>Math.abs(o.position.x-x)<.05&&Math.abs(o.position.z-z)<.05))sc.remove(o);
+
 const low=new T.Group();sc.add(low);
 
 /* ظل ناعم مرسوم تحت كل غرض (الظلال الحقيقية مطفأة في اللعبة) */
