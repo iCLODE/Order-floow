@@ -18,7 +18,7 @@ const KNIGHT_TURN=35;
 draw=anm=>{for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].rotation.y=(c=='w'?-1:1)*Math.PI/2+KNIGHT_TURN*Math.PI/180;for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].traverse(o=>{if(o.isMesh&&o.material.side!=T.DoubleSide){o.material.side=T.DoubleSide;o.material.needsUpdate=true}});if(cache.nw)cache.nw.traverse(o=>{if(o.isMesh){o.material.color.copy(gold.color);o.material.roughness=.3}});drawBase(anm)};
 draw();
 for(const [t,height] of [['p',1.45],['b',1.65],['q',2],['k',2.3]]){
- new T.GLTFLoader().load(t+'.glb'+(t=='p'?'?v=3':''),f=>{
+ new T.GLTFLoader().load(t+'.glb'+(t=='p'?'?v=4':''),f=>{
   for(const c of ['w','b']){
    const m=f.scene.clone(),g=new T.Group();
    const s=new T.Box3().setFromObject(m).getSize(new T.Vector3());
