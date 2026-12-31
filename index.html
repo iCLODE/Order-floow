@@ -231,6 +231,7 @@ function fbStart(code){
    for(const[id,name]of Object.entries(data.req||{})){
     if(shown.has('r'+id))continue;shown.add('r'+id);
     const done=extra=>{shown.delete('r'+id);if(alive)ref.update(Object.assign({['req/'+id]:null},extra)).catch(fail)};
+    if(r.open&&!hasBlack(members)){done({['members/'+id]:{role:'b',name}});database.ref('chess/lobby/'+uid).remove().catch(()=>{});continue}
     joinDialog(String(name).slice(0,20),!hasBlack(members),ro=>done({['members/'+id]:{role:ro,name}}),()=>done({['denied/'+id]:true}));
    }
   }else if(!mine&&!requested&&!data.game.result){
@@ -433,5 +434,6 @@ loop();
  <script src="pieces.js?v=13"></script>
  <script src="decor.js?v=5"></script>
 <script src="fight.js?v=16"></script>
+<script src="lobby.js?v=1"></script>
 </body>
 </html>
