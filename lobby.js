@@ -30,8 +30,8 @@ function create(){withName(()=>{
 async function show_(){
  const list=open_(),mine=fresh_(all[uid])?all[uid]:null;
  const on=await Promise.all(list.map(([id,c])=>database.ref('chess/'+c.code+'/presence/'+id).once('value').then(s=>s.val()?'🟢 متصل':'⚪ غير متصل').catch(()=>'')));
- ask('التحديات',list.length?'اضغط على تحدٍّ لقبوله.':'لا توجد تحديات حالياً.',[
-  ...list.map(([id,c],i)=>[name_(c)+' | '+on[i],()=>accept(id)]),
+ ask('التحديات',list.length?'اضغط على تحدٍّ لتقبله أو ترفضه.':'لا توجد تحديات حالياً.',[
+  ...list.map(([id,c],i)=>[name_(c)+' | '+on[i],()=>ask('تحدي من '+name_(c),'هل تقبل التحدي؟',[['قبول',()=>accept(id)],['رفض']])]),
   mine?['إلغاء تحديّ',()=>lobby.child(uid).remove().catch(fail)]:['أطلب تحدياً',create],
   ...(mine?[['ادخل غرفتي',()=>open(mine.code)]]:[]),
   ['إغلاق']]);
@@ -48,8 +48,5 @@ lobby.on('value',s=>{
   seen.add(m.code+m.by);
   return ask('قُبل تحديك',String(m.byName||'لاعب').slice(0,20)+' ينتظرك في الغرفة.',[['دخول',()=>open(m.code)],['لاحقاً']]);
  }
- const nw=open_().find(([id,c])=>!seen.has(c.code));
- if(nw){open_().forEach(([id,c])=>seen.add(c.code));
-  ask('تحدٍّ جديد',name_(nw[1])+' يطلب من يتحداه.',[['قبول',()=>accept(nw[0])],['لاحقاً']]);}
 },fail);
 })();
