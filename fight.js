@@ -43,8 +43,16 @@ function turn(v,n,py,pz,a){ /* دوران حول محور أفقي جانبي */
  if(!a)return;const c=Math.cos(a),s=Math.sin(a),y=v[1]-py,z=v[2]-pz,ny=n[1],nz=n[2];
  v[1]=py+y*c-z*s;v[2]=pz+y*s+z*c;n[1]=ny*c-nz*s;n[2]=ny*s+nz*c;
 }
-function joint(v,n,q){
+function joint(v,n,q,type){
  const x=v[0],z=v[2],y=(v[1]-CUT_Y)/BODY;
+ if(type=='k'){
+  if(y<.44&&x<.085){
+   const side=ramp(-.02,.02,x),w=Math.max(ramp(-.04,-.01,z),ramp(.14,.1,y)),mix=i=>(q.l[i]*(1-side)+q.r[i]*side)*w;
+   turn(v,n,CUT_Y+.2*.71,.02,mix(1)*ramp(.24,.16,y));
+   turn(v,n,CUT_Y+.36*.71,.02,mix(0)*ramp(.44,.3,y));
+  }
+  return;
+ }
  if(y<.46&&!(x>.175&&y>.27)){ /* الساقان، مع استثناء الدرع */
   const side=ramp(-.035,.035,x-CX),mix=i=>q.l[i]*(1-side)+q.r[i]*side;
   turn(v,n,KNEE,LEG_Z,mix(1)*ramp(.26,.18,y));
@@ -61,7 +69,7 @@ function pose(body,q){
   const P=m.geometry.attributes.position,N=m.geometry.attributes.normal;
   for(let i=0;i<P.count;i++){
    for(let c=0;c<3;c++){v[c]=r.p[i*3+c];n[c]=r.n[i*3+c]}
-   joint(v,n,q);
+   joint(v,n,q,r.type);
    p.set(v[0],v[1],v[2]).applyMatrix4(r.rel);P.setXYZ(i,p.x,p.y-r.cut,p.z);if(p.y-r.cut<low)low=p.y-r.cut;
    p.set(n[0],n[1],n[2]).transformDirection(r.rel);N.setXYZ(i,p.x,p.y,p.z);
   }
@@ -99,7 +107,7 @@ function split(hero,type){
      for(let k=0;k<3;k++)for(let c=0;c<a.itemSize;c++)data.push(a[get[c]](j*3+k))});
     x.setAttribute(name,new T.Float32BufferAttribute(data,a.itemSize,a.normalized));
    }
-   const rig=type=='p'&&!low&&x.attributes.normal?{p:x.attributes.position.array.slice(),n:x.attributes.normal.array.slice(),rel:p.rel,cut}:null;
+   const rig=(type=='p'||type=='k')&&!low&&x.attributes.normal?{p:x.attributes.position.array.slice(),n:x.attributes.normal.array.slice(),rel:p.rel,cut,type}:null;
    x.applyMatrix4(p.rel);if(!low)x.translate(0,-cut,0);
    const mat=p.mat.clone();mat.side=T.DoubleSide;
    const mesh=new T.Mesh(x,mat);mesh.userData.rig=rig;group.add(mesh);
@@ -108,76 +116,76 @@ function split(hero,type){
  return{body,base,cut};
 }
 
-function attack(move){
- const enemy=move.color=='w'?'b':'w';
+/* مشي الجندي والملك؛ وعند الأكل يضرب ويحطم خصمه */
+function walk(move){
+ const eat=!!move.captured;
  const[x1,z1]=pos(move.from),[x2,z2]=pos(move.to);
  const[vx,vz]=pos(move.flags.includes('e')?move.to[0]+move.from[1]:move.to);
  const statue=pieces.children.find(o=>o.userData.sq==move.to);
- const{body:hero,base,cut}=split(statue,move.promotion||move.piece);statue.visible=false;sc.add(base,hero);
- const loser=pieces.children[pieces.children.length-1];loser.visible=false; /* النسخة الصغيرة خارج الرقعة */
- const victim=piece(move.captured,enemy);victim.position.set(vx,0,vz);sc.add(victim);
+ const{body:hero,base,cut}=split(statue,move.piece);statue.visible=false;sc.add(base,hero);
+ base.quaternion.copy(statue.quaternion);
+ let victim=null,loser=null,bits=null;
+ if(eat){
+  loser=pieces.children[pieces.children.length-1];loser.visible=false;
+  victim=piece(move.captured,move.color=='w'?'b':'w');victim.position.set(vx,0,vz);sc.add(victim);
+ }
  anim=null;
- const dir=new T.Vector3(vx-x1,0,vz-z1).normalize();
- const down=new T.Vector3(vx-x1,0,vz-z1).normalize().multiplyScalar(.42).add(new T.Vector3(x1,0,z1));
- const stop=new T.Vector3(vx,0,vz).addScaledVector(dir,-.6),start=new T.Vector3(x1,0,z1),end=new T.Vector3(x2,0,z2);
- hero.position.copy(start).setY(cut);base.position.copy(start);
- hero.rotation.y=Math.atan2(dir.x,dir.z)-(move.color=='w'?Math.PI:0)-(move.piece=='n'?KNIGHT_TURN*Math.PI/180:0);
- const side=new T.Vector3(dir.z,0,-dir.x);
+ const start=new T.Vector3(x1,0,z1),end=new T.Vector3(x2,0,z2),goal=new T.Vector3(vx,0,vz);
+ const dir=goal.clone().sub(start).normalize(),side=new T.Vector3(dir.z,0,-dir.x),up=new T.Vector3(0,1,0);
+ const down=start.clone().addScaledVector(dir,.42),stop=goal.clone().addScaledVector(dir,eat?-.6:-.45);
+ /* المجسم وجهه نحو +z، فيدار مباشرة نحو الهدف */
+ const yaw=Math.atan2(dir.x,dir.z);
+ const tilt=a=>hero.quaternion.setFromAxisAngle(up,yaw).premultiply(new T.Quaternion().setFromAxisAngle(side,a));
+ const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
+ const hop=a=>({l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0});
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
- let t=0,last=performance.now(),bits=null,done=false;
- const STEP=.8,WALK=STEP+2.6,HIT=WALK+.55,END=HIT+2.2;
+ const STEP=.8,WALK=STEP+Math.min(3.2,1.2+stop.distanceTo(down)*.7),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
+ let t=0,last=performance.now(),done=false;
  const finish=()=>{
-  if(done)return;done=true;busy=false;block.remove();sc.remove(victim,hero,base);for(const g of[hero,base])g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});if(bits)bits.forEach(b=>{sc.remove(b.m);b.m.geometry.dispose()});
+  if(done)return;done=true;busy=false;block.remove();sc.remove(hero,base);if(victim)sc.remove(victim);
+  for(const g of[hero,base])g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+  if(bits)bits.forEach(b=>{sc.remove(b.m);b.m.geometry.dispose()});
   dirty=true;const a=pending;pending=null;
   if(a!==null)window.draw(a);else original(false);
  };
- const yaw=hero.rotation.y,up=new T.Vector3(0,1,0);
- const tilt=(fwd,roll)=>{hero.quaternion.setFromAxisAngle(up,yaw);
-  hero.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(side,fwd)).premultiply(new T.Quaternion().setFromAxisAngle(dir,roll))};
- const rigged=move.piece=='p';
- /* وضعية المفاصل: [ورك،ركبة] لكل ساق + ذراع السيف */
- const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
- function animate(){
-  if(!rigged)return;let q;
-  if(t<STEP){const a=Math.sin(t/STEP*Math.PI);q={l:[-.8*a,1.1*a],r:[-.15*a,.45*a],arm:0}}
-  else if(t<WALK){const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*4,ramp(0,.12,u)*ramp(1,.88,u))}
-  else{
-   const h=t-WALK,up=ramp(0,.35,h),cutD=ramp(.4,.55,h),rest=ramp(.9,1.3,h),k=up*(1-rest);
-   q={l:[.4*k,.25*k],r:[-.65*k,.7*k],arm:(-1.35*up*(1-cutD)+.75*cutD)*(1-rest)};
-   if(t>HIT+1.1){const c=ramp(HIT+1.1,HIT+1.6,t),a=Math.sin(c*Math.PI);q={l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0}}
-  }
-  const low=pose(hero,q);
-  if(t>STEP&&t<HIT+1.1)hero.position.y-=low; /* القدم تلامس الرقعة */
- }
- let joints=0;hero.children.forEach(m=>{if(m.userData.rig)joints+=m.userData.rig.p.length/3});
- say('حركة v7 — '+(rigged?'نقاط المفاصل: '+joints:'هذه القطعة بلا مفاصل'));
  function step(now){
   if(done)return;
   try{
    const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt;
+   let q=hop(0),ground=false;
    if(t<STEP){ /* النزول من المنصة */
-    const u=t/STEP;hero.position.lerpVectors(start,down,u);
-    hero.position.y=cut*(1-u*u)+Math.sin(u*Math.PI)*.18;tilt(Math.sin(u*Math.PI)*.2,0);
-   }else if(t<WALK){ /* المشي */
-    const u=(t-STEP)/(WALK-STEP),s=rigged?0:Math.sin(u*Math.PI*6);
-    hero.position.lerpVectors(down,stop,u);hero.position.y=Math.abs(s)*.1;tilt(.06,s*.11);
-   }else if(t<HIT){ /* يرجع للخلف ثم ينقض */
-    const u=(t-WALK)/(HIT-WALK),back=u<.6?u/.6:1-(u-.6)/.4,rush=u<.6?0:(u-.6)/.4;
-    hero.position.copy(stop).addScaledVector(dir,rush*.35-back*.25);tilt(-back*.4+rush*.6,0);
+    const u=t/STEP,a=Math.sin(u*Math.PI);q=hop(a);
+    hero.position.lerpVectors(start,down,u);hero.position.y=cut*(1-u*u)+a*.18;tilt(a*.2);
+   }else if(t<WALK){
+    const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round((WALK-STEP)*.9)),ramp(0,.12,u)*ramp(1,.88,u));
+    hero.position.lerpVectors(down,stop,u);hero.position.y=0;tilt(.06);ground=true;
+    if(!eat)base.position.lerpVectors(start,end,u); /* المنصة تتبعه */
    }else{
-    if(!bits){bits=shatter(victim,dir);sc.remove(victim);bits.forEach(b=>sc.add(b.m));if(navigator.vibrate)navigator.vibrate(60)}
-    for(const b of bits){
-     b.v.y-=9*dt;b.m.position.addScaledVector(b.v,dt);
-     if(b.m.position.y<.05){b.m.position.y=.05;b.v.set(b.v.x*.7,Math.abs(b.v.y)*.25,b.v.z*.7);b.s.multiplyScalar(.7)}
-     b.m.rotation.x+=b.s.x*dt;b.m.rotation.y+=b.s.y*dt;b.m.rotation.z+=b.s.z*dt;
-     if(t>END-.4)b.m.scale.setScalar(Math.max(0,(END-t)/.4));
+    if(!eat)base.position.copy(end);
+    if(eat&&t<CLIMB){
+     const h=t-WALK,lift=ramp(0,.35,h),cutD=ramp(.4,.55,h),rest=ramp(.9,1.1,h),k=lift*(1-rest);
+     q={l:[.4*k,.25*k],r:[-.65*k,.7*k],arm:(-1.35*lift*(1-cutD)+.75*cutD)*(1-rest)};
+     const back=ramp(0,.3,h)*(1-ramp(.4,.55,h));
+     hero.position.copy(stop).addScaledVector(dir,.35*ramp(.4,.55,h)-.2*back);hero.position.y=0;tilt(-back*.2+.3*cutD*(1-rest));ground=true;
+     if(t>=HIT){
+      if(!bits){bits=shatter(victim,dir);sc.remove(victim);bits.forEach(b=>sc.add(b.m));if(navigator.vibrate)navigator.vibrate(60)}
+     }
+     base.position.lerpVectors(start,end,ramp(HIT+.2,CLIMB,t));
+    }else{ /* الصعود على المنصة */
+     const c=Math.max(0,Math.min(1,(t-CLIMB)/.55)),a=Math.sin(c*Math.PI);q=hop(a);
+     base.position.copy(end);
+     hero.position.copy(stop);if(eat)hero.position.addScaledVector(dir,.35);
+     hero.position.lerp(end,c);hero.position.y=cut*c+a*.3;tilt(0);
     }
-    const u=Math.min(1,(t-HIT)/.9),c=Math.max(0,Math.min(1,(t-HIT-1.1)/.5));
-    base.position.lerpVectors(start,end,Math.max(0,Math.min(1,(t-HIT-.2)/.8))); /* المنصة تلحق به */
-    hero.position.copy(stop).addScaledVector(dir,.35*(1-u)).lerp(end,c);
-    hero.position.y=cut*c+Math.sin(c*Math.PI)*.3;tilt(.6*Math.max(0,1-u*2),0);
    }
-   animate();dirty=true;ren.shadowMap.needsUpdate=true;
+   if(bits)for(const b of bits){
+    b.v.y-=9*dt;b.m.position.addScaledVector(b.v,dt);
+    if(b.m.position.y<.05){b.m.position.y=.05;b.v.set(b.v.x*.7,Math.abs(b.v.y)*.25,b.v.z*.7);b.s.multiplyScalar(.7)}
+    b.m.rotation.x+=b.s.x*dt;b.m.rotation.y+=b.s.y*dt;b.m.rotation.z+=b.s.z*dt;
+    if(t>END-.4)b.m.scale.setScalar(Math.max(0,(END-t)/.4));
+   }
+   const low=pose(hero,q);if(ground)hero.position.y-=low; /* القدم على الرقعة */
+   dirty=true;ren.shadowMap.needsUpdate=true;
    if(t<END)requestAnimationFrame(step);else finish();
   }catch(e){say('خطأ: '+e.message);finish()}
  }
@@ -189,8 +197,18 @@ window.draw=anm=>{
  original(anm);
  if(!anm||free)return;
  const m=game.history({verbose:true}).pop();
- if(m&&m.captured&&m.piece!='r' /* القلعة بلا تمثال */){
-  busy=true;try{attack(m)}catch(e){busy=false;say('خطأ: '+e.message);original(false)}
+ /* الجندي والملك فقط؛ بقية القطع تتحرك كالقلعة */
+ if(m&&(m.piece=='p'||m.piece=='k')&&!m.promotion){
+  busy=true;try{walk(m)}catch(e){busy=false;say('خطأ: '+e.message);original(false)}
  }
 };
+
+const loaded=t=>{const c=cache[t+'w'].children[0];return !!c&&!c.isMesh}; /* الأشكال القديمة أبناؤها Mesh مباشرة */
+/* لا تظهر الرقعة إلا بعد تحميل المجسمات، حتى لا تومض الأشكال القديمة */
+const show=()=>{ren.domElement.style.animation='none';ren.domElement.style.visibility='visible';dirty=true};
+const began=Date.now();
+(function wait(){
+ if(['p','n','b','q','k'].every(t=>cache[t+'w']&&loaded(t))||Date.now()-began>15000)setTimeout(show,200);
+ else setTimeout(wait,150);
+})();
 })();
