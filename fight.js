@@ -125,7 +125,7 @@ function attack(move){
  const side=new T.Vector3(dir.z,0,-dir.x);
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
  let t=0,last=performance.now(),bits=null,done=false;
- const STEP=.7,WALK=STEP+1.8,HIT=WALK+.55,END=HIT+2.2;
+ const STEP=.8,WALK=STEP+2.6,HIT=WALK+.55,END=HIT+2.2;
  const finish=()=>{
   if(done)return;done=true;busy=false;block.remove();sc.remove(victim,hero,base);for(const g of[hero,base])g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});if(bits)bits.forEach(b=>{sc.remove(b.m);b.m.geometry.dispose()});
   dirty=true;const a=pending;pending=null;
@@ -136,7 +136,7 @@ function attack(move){
   hero.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(side,fwd)).premultiply(new T.Quaternion().setFromAxisAngle(dir,roll))};
  const rigged=move.piece=='p';
  /* وضعية المفاصل: [ورك،ركبة] لكل ساق + ذراع السيف */
- const gait=(ph,k)=>({l:[-.5*k*Math.sin(ph),(.1+.9*Math.max(0,Math.cos(ph)))*k],r:[.5*k*Math.sin(ph),(.1+.9*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
+ const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
  function animate(){
   if(!rigged)return;let q;
   if(t<STEP){const a=Math.sin(t/STEP*Math.PI);q={l:[-.8*a,1.1*a],r:[-.15*a,.45*a],arm:0}}
@@ -149,6 +149,8 @@ function attack(move){
   const low=pose(hero,q);
   if(t>STEP&&t<HIT+1.1)hero.position.y-=low; /* القدم تلامس الرقعة */
  }
+ let joints=0;hero.children.forEach(m=>{if(m.userData.rig)joints+=m.userData.rig.p.length/3});
+ say('حركة v7 — '+(rigged?'نقاط المفاصل: '+joints:'هذه القطعة بلا مفاصل'));
  function step(now){
   if(done)return;
   try{
