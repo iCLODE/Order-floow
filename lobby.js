@@ -41,11 +41,8 @@ lobby.on('value',s=>{
  all=s.val()||{};
  const n=open_().length;
  btn.textContent='⚔️ التحديات'+(n?' ('+n+')':'');
- if(busy())return;
+ /* قُبل تحديي: أدخل غرفتي مباشرة بدون رسالة */
  const m=all[uid];
- if(fresh_(m)&&m.by&&room!=m.code&&!seen.has(m.code+m.by)){
-  seen.add(m.code+m.by);
-  return ask('قُبل تحديك',String(m.byName||'لاعب').slice(0,20)+' ينتظرك في الغرفة.',[['دخول',()=>open(m.code)],['لاحقاً']]);
- }
+ if(!busy()&&mode=='l'&&fresh_(m)&&m.by&&rooms[m.code])open(m.code);
 },fail);
 })();
