@@ -81,6 +81,21 @@ function joint(v,n,q,type){
  }
 }
 /*END*/
+/* ساقا الملك والوزير وخطوات الملكة تحت الثوب، بإحداثيات نسبة من الطول */
+function legs(v,n,q,type){
+ const x=v[0],y=v[1],z=v[2];
+ if(type=='b'){
+  /* رجلاه في وضع خطوة: اليمنى خلف اليسرى، فيُفصل بينهما بمستوى مائل لا بالعرض فقط */
+  const side=ramp(-.006,.006,(x+.04)*.14-(z+.16)*.18),walking=q.k||0;
+  const mix=(j,fix)=>(q.l[j]*.75+fix*walking)*(1-side)+(q.r[j]*.75-(fix?.34:0)*walking)*side;
+  turn(v,n,.23,-.06-.17*side,mix(1,0)*ramp(.26,.19,y));
+  turn(v,n,.41,-.13,mix(0,.15)*ramp(.41,.29,y));
+  return;
+ }
+ const k=type=='k',side=ramp(k?-.03:-.08,k?.03:.08,x),w=k?.6*(y<.12?1:ramp(-.1,-.06,z)):.3,mix=j=>(q.l[j]*(1-side)+q.r[j]*side)*w;
+ turn(v,n,.25,-.02,mix(1)*ramp(.28,.21,y));
+ turn(v,n,.45,-.02,mix(0)*ramp(.45,.25,y));
+}
 function pose(body,q){
  const v=[0,0,0],n=[0,0,0],p=new T.Vector3();let low=Infinity;
  for(const m of body.children){
@@ -88,9 +103,7 @@ function pose(body,q){
   if(L){const P=m.geometry.attributes.position,N=m.geometry.attributes.normal,H=L.H;
    for(const i of L.ids){
     for(let c=0;c<3;c++){v[c]=L.p[i*3+c]/H;n[c]=L.n[i*3+c]}
-    const x=v[0],y=v[1],k=L.type=='k',c=k?0:-.03,side=ramp(c-.03,c+.03,x),w=k?.6*(y<.12?1:ramp(-.1,-.06,v[2])):.65,mix=j=>(q.l[j]*(1-side)+q.r[j]*side)*w;
-    const hy=k?.45:.41,ky=k?.25:.23,hz=k?-.02:-.13,kz=k?-.02:-.06-.17*side;
-    turn(v,n,ky,kz,mix(1)*ramp(ky+.03,ky-.04,y));turn(v,n,hy,hz,mix(0)*ramp(hy,hy-.13,y));
+    legs(v,n,q,L.type);
     P.setXYZ(i,v[0]*H,v[1]*H,v[2]*H);N.setXYZ(i,n[0],n[1],n[2]);if(v[1]*H<low)low=v[1]*H;
    }
    P.needsUpdate=N.needsUpdate=true;continue;
@@ -110,14 +123,14 @@ function pose(body,q){
 function split(hero,type){
  hero.updateMatrixWorld(true);
  const inv=new T.Matrix4().copy(hero.matrixWorld).invert(),parts=[],v=new T.Vector3();
- if(type=='k'||type=='b'){ /* الملك والوزير بكامل الدقة: تُحرَّك رؤوس الساقين فقط */
+ if(type=='k'||type=='b'||type=='q'){ /* الملك والوزير بكامل الدقة: تُحرَّك رؤوس الساقين فقط */
   const body=new T.Group();
   hero.traverse(o=>{if(!o.isMesh)return;
    const g=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
    g.computeBoundingBox();const H=g.boundingBox.max.y,P=g.attributes.position,N=g.attributes.normal,ids=[];
    for(let i=0;i<P.count;i++){const x=P.getX(i)/H,y=P.getY(i)/H,z=P.getZ(i)/H;
     if(type=='k'?(y<.45&&Math.hypot(x-.137-.056*y,z-.052-.07*y)>.03&&(y<.12||z>-.1)) /* دون العصا المائلة والعباءة */
-     :(y<.41&&z<.1&&!(x>.09&&y>.3)&&!(x<-.17&&y>.32)))ids.push(i)} /* دون الترس والسيف */
+     :type=='q'?y<.45:(y<.41&&z<.1&&!(x>.09&&y>.3)&&!(x<-.17&&y>.32)))ids.push(i)} /* دون الترس والسيف */
    const m=new T.Mesh(g,o.material.clone());m.frustumCulled=false;
    m.userData.legs={type,ids,H,p:P.array.slice(),n:N.array.slice()};body.add(m);
   });
@@ -181,7 +194,7 @@ function walk(move){
  /* المجسم وجهه نحو +z، فيدار مباشرة نحو الهدف */
  const yaw=Math.atan2(dir.x,dir.z);
  const tilt=a=>hero.quaternion.setFromAxisAngle(up,yaw).premultiply(new T.Quaternion().setFromAxisAngle(side,a));
- const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
+ const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph),k,ph});
  const hop=a=>({l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0});
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
  const STEP=cut?.8:.001,WALK=STEP+Math.min(2.4,.9+stop.distanceTo(down)*.52),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
@@ -204,6 +217,7 @@ function walk(move){
    }else if(t<WALK){
     const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round((WALK-STEP)*1.1)),ramp(0,.12,u)*ramp(1,.88,u));
     hero.position.lerpVectors(down,stop,u);hero.position.y=0;tilt(.06);ground=true;
+    if(move.piece=='q'){const w=q.k*Math.sin(q.ph);hero.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),.035*w))} /* تمايل خفيف مع كل خطوة */
     if(!eat)base.position.lerpVectors(start,end,u); /* المنصة تتبعه */
    }else{
     if(!eat)base.position.copy(end);
@@ -280,7 +294,7 @@ window.draw=anm=>{
  /* الجندي والملك فقط؛ بقية القطع تتحرك كالقلعة */
  const far=m?Math.max(Math.abs(m.from.charCodeAt(0)-m.to.charCodeAt(0)),Math.abs(m.from[1]-m.to[1])):0;
  const leap=m&&m.piece=='n'&&m.captured;
- if(m&&!m.promotion&&(leap||m.piece=='p'||m.piece=='k'||(m.piece=='b'&&(m.captured||far<=2)))){
+ if(m&&!m.promotion&&(leap||m.piece=='p'||m.piece=='k'||((m.piece=='b'||m.piece=='q')&&(m.captured||far<=2)))){
   busy=true;try{leap?slam(m):walk(m)}catch(e){busy=false;say('خطأ: '+e.message);original(false)}
  }
 };
