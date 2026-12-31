@@ -50,7 +50,9 @@ load('board',m=>{
  const surface=(hit?hit.point.y:box.max.y)-box.min.y;
  const k=1/.0624,ky=(.012-TOP)/surface; /* كل مربع = وحدة واحدة */
  m.scale.set(k,ky,k);m.position.y=TOP-box.min.y*ky;
- m.traverse(o=>{if(o.isMesh){o.raycast=()=>{};o.material.map.anisotropy=8;o.material.color.copy(col("#c4c4c4"))}});
+ m.traverse(o=>{if(o.isMesh){o.raycast=()=>{};o.material.map.anisotropy=8;o.material.color.copy(col("#b8b8b8"));
+  /* سطح غير لامع حتى لا يغطي السطوع المربعات */
+  Object.assign(o.material,{roughness:.85,metalness:0,roughnessMap:null,metalnessMap:null,envMapIntensity:.25,clearcoat:0});o.material.needsUpdate=true}});
  sc.add(m);
  /* لا تُحذف الرقعة القديمة إلا بعد وصول الجديدة. المربعات تبقى مخفية لاستقبال اللمس */
  oldBoard.forEach(o=>sc.remove(o));sqL.visible=sqD.visible=false;
