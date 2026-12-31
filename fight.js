@@ -83,7 +83,18 @@ function joint(v,n,q,type){
 /*END*/
 function pose(body,q){
  const v=[0,0,0],n=[0,0,0],p=new T.Vector3();let low=Infinity;
- for(const m of body.children){const r=m.userData.rig;if(!r)continue;
+ for(const m of body.children){
+  const L=m.userData.legs;
+  if(L){const P=m.geometry.attributes.position,N=m.geometry.attributes.normal,H=L.H;
+   for(const i of L.ids){
+    for(let c=0;c<3;c++){v[c]=L.p[i*3+c]/H;n[c]=L.n[i*3+c]}
+    const x=v[0],y=v[1],side=ramp(-.03,.03,x),w=.6*(y<.12?1:ramp(-.1,-.06,v[2])),mix=j=>(q.l[j]*(1-side)+q.r[j]*side)*w;
+    turn(v,n,.25,-.02,mix(1)*ramp(.28,.21,y));turn(v,n,.45,-.02,mix(0)*ramp(.45,.31,y));
+    P.setXYZ(i,v[0]*H,v[1]*H,v[2]*H);N.setXYZ(i,n[0],n[1],n[2]);if(v[1]*H<low)low=v[1]*H;
+   }
+   P.needsUpdate=N.needsUpdate=true;continue;
+  }
+  const r=m.userData.rig;if(!r)continue;
   const P=m.geometry.attributes.position,N=m.geometry.attributes.normal;
   for(let i=0;i<P.count;i++){
    for(let c=0;c<3;c++){v[c]=r.p[i*3+c];n[c]=r.n[i*3+c]}
@@ -98,6 +109,18 @@ function pose(body,q){
 function split(hero,type){
  hero.updateMatrixWorld(true);
  const inv=new T.Matrix4().copy(hero.matrixWorld).invert(),parts=[],v=new T.Vector3();
+ if(type=='k'){ /* الملك بكامل دقته: تُحرَّك رؤوس الساقين فقط */
+  const body=new T.Group();
+  hero.traverse(o=>{if(!o.isMesh)return;
+   const g=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+   g.computeBoundingBox();const H=g.boundingBox.max.y,P=g.attributes.position,N=g.attributes.normal,ids=[];
+   for(let i=0;i<P.count;i++){const x=P.getX(i)/H,y=P.getY(i)/H,z=P.getZ(i)/H;
+    if(y<.45&&Math.hypot(x-.14,z-.045)>.03&&(y<.12||z>-.1))ids.push(i)} /* دون الصولجان والعباءة */
+   const m=new T.Mesh(g,o.material.clone());m.frustumCulled=false;
+   m.userData.legs={ids,H,p:P.array.slice(),n:N.array.slice()};body.add(m);
+  });
+  return{body,base:new T.Group(),cut:0};
+ }
  hero.traverse(o=>{if(!o.isMesh)return;
   const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone(),rel=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld);
   const P=g.attributes.position,tris=[];
@@ -229,7 +252,7 @@ const loaded=t=>{const c=cache[t+'w'].children[0];return !!c&&!c.isMesh}; /* ا�
 const show=()=>{ren.domElement.style.animation='none';ren.domElement.style.visibility='visible';dirty=true};
 const began=Date.now();
 (function wait(){
- if(['p','n','b','q','k'].every(t=>cache[t+'w']&&loaded(t))||Date.now()-began>15000)setTimeout(show,200);
+ if(['p','n','b','q','k'].every(t=>cache[t+'w']&&loaded(t))||Date.now()-began>60000)setTimeout(show,200);
  else setTimeout(wait,150);
 })();
 })();
