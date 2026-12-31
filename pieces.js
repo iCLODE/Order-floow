@@ -46,11 +46,15 @@ for(const [t,height] of [['p',1.45],['b',1.65],['q',2],['k',2.3]]){
  },undefined,()=>say('تعذّر تحميل '+t+'.glb'));
 }
 
-/* محيط واقعي: ضع صورة بانورامية 360 باسم room.jpg بجانب index.html. بدونها يبقى المنظر كما هو */
-new T.TextureLoader().load('room.jpg',t=>{
- t.mapping=T.EquirectangularReflectionMapping;t.encoding=T.sRGBEncoding;sc.background=t;
- /* السماح بإمالة المنظر أكثر لرؤية المكان */
- const move=cv.onpointermove;
- cv.onpointermove=e=>{const p=pts.get(e.pointerId),before=ph,dy=p?e.clientY-p.y:0;move(e);if(p&&pts.size==1&&moved)ph=clamp(before-dy*.005,.05,1.45)};
- ph=1.1;dirty=true;
-});
+/* محيط 360: ملف EXR بدقته الأصلية. لتغيير المكان غيّر اسم الملف في آخر سطر */
+const addScript=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
+const three='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
+addScript(three+'libs/fflate.min.js').then(()=>addScript(three+'loaders/EXRLoader.js')).then(()=>{
+ new T.EXRLoader().setDataType(T.HalfFloatType).load('jongersfontein_rocks_2k.exr',t=>{
+  t.mapping=T.EquirectangularReflectionMapping;sc.background=t;
+  /* السماح بإمالة المنظر أكثر لرؤية المكان */
+  const move=cv.onpointermove;
+  cv.onpointermove=e=>{const p=pts.get(e.pointerId),before=ph,dy=p?e.clientY-p.y:0;move(e);if(p&&pts.size==1&&moved)ph=clamp(before-dy*.005,.05,1.45)};
+  ph=1.1;dirty=true;
+ },undefined,()=>say('تعذّر تحميل صورة المكان'));
+}).catch(()=>say('تعذّر تحميل قارئ صورة المكان'));
