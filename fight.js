@@ -34,7 +34,7 @@ function shatter(obj,dir){
 }
 
 /* فصل التمثال عن منصته: ارتفاع المنصة كنسبة من طول كل قطعة (الفيل يُقدَّر تلقائياً) */
-const BASE_CUT={p:.29,q:.29,k:.29,n:.237};
+const BASE_CUT={p:.2925,q:.29,k:.29,n:.237};
 /*RIG*/
 /* مفاصل الجندي p.glb بإحداثيات المجسم: ورك وركبة لكل ساق، وكتف ذراع السيف */
 const ramp=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
@@ -42,6 +42,27 @@ const CUT_Y=.285,BODY=.698,CX=.025,LEG_Z=-.17,HIP=CUT_Y+.38*BODY,KNEE=CUT_Y+.22*
 function turn(v,n,py,pz,a){ /* دوران حول محور أفقي جانبي */
  if(!a)return;const c=Math.cos(a),s=Math.sin(a),y=v[1]-py,z=v[2]-pz,ny=n[1],nz=n[2];
  v[1]=py+y*c-z*s;v[2]=pz+y*s+z*c;n[1]=ny*c-nz*s;n[2]=ny*s+nz*c;
+}
+/* الجندي الجديد: الإحداثيات نسبة من طوله فوق المنصة */
+function soldier(v,n,q){
+ const S=.693,OX=.019,OY=.29,OZ=-.142,x=(v[0]-OX)/S,y=(v[1]-OY)/S,z=(v[2]-OZ)/S;
+ if(y<.46&&!(x>.095&&y>.29)){ /* الساقان دون الدرع */
+  const side=ramp(-.04,.04,x),mix=i=>q.l[i]*(1-side)+q.r[i]*side,pz=OZ-.05*S;
+  turn(v,n,OY+.23*S,pz,mix(1)*ramp(.27,.19,y));
+  turn(v,n,OY+.38*S,pz,mix(0)*ramp(.46,.32,y));
+ }else{ /* ذراع السيف */
+  /* المسافة من خط (العضد ثم الساعد) */
+   near=(a,b,r)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[x-a[0],y-a[1],z-a[2]],
+    u=Math.max(0,Math.min(1,(w[0]*d[0]+w[1]*d[1]+w[2]*d[2])/(d[0]*d[0]+d[1]*d[1]+d[2]*d[2])));
+    return 1-ramp(r,r+.025,Math.hypot(w[0]-d[0]*u,w[1]-d[1]*u,w[2]-d[2]*u))},
+   elbow=[-.24,.62,-.09];
+  const arm=x<-.14?Math.max(near([-.2,.74,-.11],elbow,.055),near(elbow,[-.235,.53,0],.055)):0,
+  /* السيف: كل ما يقع قرب الخط من القبضة إلى رأس النصل */
+   ax=-.25,ay=.52,az=-.02,bx=.29,by=.055,bz=.25,
+   u=Math.max(-.1,Math.min(1.15,((x-ax)*bx+(y-ay)*by+(z-az)*bz)/(bx*bx+by*by+bz*bz))),
+   sword=1-ramp(.065,.085,Math.hypot(x-ax-bx*u,y-ay-by*u,z-az-bz*u));
+  turn(v,n,OY+.75*S,OZ-.1*S,q.arm*Math.max(arm,sword));
+ }
 }
 function joint(v,n,q,type){
  const x=v[0],z=v[2],y=(v[1]-CUT_Y)/BODY;
@@ -53,6 +74,7 @@ function joint(v,n,q,type){
   }
   return;
  }
+ if(type=='p'){soldier(v,n,q);return}
  if(y<.46&&!(x>.175&&y>.27)){ /* الساقان، مع استثناء الدرع */
   const side=ramp(-.035,.035,x-CX),mix=i=>q.l[i]*(1-side)+q.r[i]*side;
   turn(v,n,KNEE,LEG_Z,mix(1)*ramp(.26,.18,y));
@@ -102,8 +124,7 @@ function split(hero,type){
    const x=new T.BufferGeometry();
    for(const[name,a]of Object.entries(p.g.attributes)){
     const data=[],get=['getX','getY','getZ','getW'];
-    p.tris.forEach((t,j)=>{const cy=(t[0].y+t[1].y+t[2].y)/3,long=Math.max(t[0].distanceTo(t[1]),t[1].distanceTo(t[2]),t[2].distanceTo(t[0]));
-     if((cy<cut||(type=='p'&&cy<cut+.05&&long>.09))!==low)return;
+    p.tris.forEach((t,j)=>{if(((t[0].y+t[1].y+t[2].y)/3<cut)!==low)return;
      for(let k=0;k<3;k++)for(let c=0;c<a.itemSize;c++)data.push(a[get[c]](j*3+k))});
     x.setAttribute(name,new T.Float32BufferAttribute(data,a.itemSize,a.normalized));
    }
