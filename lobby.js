@@ -27,11 +27,10 @@ function create(){withName(()=>{
  rooms[code]={host:true,open:true,role:'w',pgn:fresh(),members:{},t:Date.now()};saveRooms();open(code);
  lobby.child(uid).set({name:String(store('name')||'لاعب').slice(0,20),code,t:Date.now()}).catch(fail);
 })}
-async function show_(){
+function show_(){
  const list=open_(),mine=fresh_(all[uid])?all[uid]:null;
- const on=await Promise.all(list.map(([id,c])=>database.ref('chess/'+c.code+'/presence/'+id).once('value').then(s=>s.val()?'🟢 متصل':'⚪ غير متصل').catch(()=>'')));
  ask('التحديات',list.length?'اضغط على تحدٍّ لتقبله أو ترفضه.':'لا توجد تحديات حالياً.',[
-  ...list.map(([id,c],i)=>[name_(c)+' | '+on[i],()=>ask('تحدي من '+name_(c),'هل تقبل التحدي؟',[['قبول',()=>accept(id)],['رفض']])]),
+  ...list.map(([id,c])=>[name_(c),()=>ask('تحدٍّ',name_(c)+' يتحداك. هل تقبل؟',[['قبول',()=>accept(id)],['رفض']])]),
   mine?['إلغاء تحديّ',()=>lobby.child(uid).remove().catch(fail)]:['أطلب تحدياً',create],
   ...(mine?[['ادخل غرفتي',()=>open(mine.code)]]:[]),
   ['إغلاق']]);
