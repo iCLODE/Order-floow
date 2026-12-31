@@ -159,7 +159,7 @@ function walk(move){
  const gait=(ph,k)=>({l:[-.75*k*Math.sin(ph),(.1+1.35*Math.max(0,Math.cos(ph)))*k],r:[.75*k*Math.sin(ph),(.1+1.35*Math.max(0,-Math.cos(ph)))*k],arm:-.12*k*Math.sin(ph)});
  const hop=a=>({l:[-.8*a,1.1*a],r:[-.2*a,.5*a],arm:0});
  const block=document.createElement('div');block.style.cssText='position:fixed;inset:0;z-index:4;touch-action:none';document.body.appendChild(block);
- const STEP=cut?.8:.001,WALK=STEP+Math.min(3.2,1.2+stop.distanceTo(down)*.7),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
+ const STEP=cut?.8:.001,WALK=STEP+Math.min(2.4,.9+stop.distanceTo(down)*.52),HIT=WALK+.55,CLIMB=eat?HIT+1.1:WALK,END=eat?HIT+2.2:WALK+.6;
  let t=0,last=performance.now(),done=false;
  const finish=()=>{
   if(done)return;done=true;busy=false;block.remove();sc.remove(hero,base);if(victim)sc.remove(victim);
@@ -177,7 +177,7 @@ function walk(move){
     const u=t/STEP,a=Math.sin(u*Math.PI);q=hop(a);
     hero.position.lerpVectors(start,down,u);hero.position.y=cut*(1-u*u)+a*.18;tilt(a*.2);
    }else if(t<WALK){
-    const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round((WALK-STEP)*.9)),ramp(0,.12,u)*ramp(1,.88,u));
+    const u=(t-STEP)/(WALK-STEP);q=gait(u*Math.PI*2*Math.max(2,Math.round((WALK-STEP)*1.1)),ramp(0,.12,u)*ramp(1,.88,u));
     hero.position.lerpVectors(down,stop,u);hero.position.y=0;tilt(.06);ground=true;
     if(!eat)base.position.lerpVectors(start,end,u); /* المنصة تتبعه */
    }else{
