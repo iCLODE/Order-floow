@@ -11,6 +11,15 @@ const fail=()=>say('تعذّرت العملية. راجع الإنترنت أو 
 const fresh_=c=>c&&c.code&&Date.now()-c.t<DAY;
 const open_=()=>Object.entries(all).filter(([id,c])=>id!=uid&&fresh_(c)&&!c.by);
 const name_=c=>String(c.name||'لاعب').slice(0,20);
+/* قبول التحدي يكفي: القابل يُسجَّل لاعباً فضياً فوراً ولو كان صاحب الغرفة غير متصل */
+function seat(code){
+ const ref=database.ref('chess/'+code),name=String(store('name')||'لاعب').slice(0,20);
+ return ref.child('members').transaction(m=>{
+  m=m||{};
+  if(Object.entries(m).some(([k,v])=>v.role=='b'&&k!=uid))return;
+  m[uid]={role:'b',name};return m;
+ }).then(x=>{if(x.committed)return ref.update({['req/'+uid]:null,['denied/'+uid]:null})});
+}
 function accept(id){withName(()=>{
  let code;
  lobby.child(id).transaction(c=>{
@@ -19,7 +28,7 @@ function accept(id){withName(()=>{
   return Object.assign(c,{by:uid,byName:String(store('name')||'لاعب').slice(0,20)});
  }).then(x=>{const c=x.snapshot.val();
   if(!x.committed||!c)return say('التحدي لم يعد متاحاً.');
-  code=c.code;join(code);
+  code=c.code;return seat(code).then(()=>join(code));
  }).catch(fail);
 })}
 function create(){withName(()=>{
@@ -43,6 +52,12 @@ lobby.on('value',s=>{
  btn.textContent='⚔️ التحديات'+(n?' ('+n+')':'');
  /* قُبل تحديي: أدخل غرفتي مباشرة بدون رسالة */
  const m=all[uid];
- if(!busy()&&mode=='l'&&fresh_(m)&&m.by&&rooms[m.code])open(m.code);
+ if(fresh_(m)&&m.by&&rooms[m.code]){
+  if(!busy()&&mode=='l')open(m.code);
+  /* بعد تسجيل الخصم يُحذف التحدي من القائمة */
+  database.ref('chess/'+m.code+'/members/'+m.by).once('value').then(x=>{if(x.val())lobby.child(uid).remove()}).catch(()=>{});
+ }
+ /* تحديات قبلتُها وما زالت تنتظر: سجّلني فيها */
+ for(const c of Object.values(all))if(fresh_(c)&&c.by==uid&&!seen.has(c.code)){seen.add(c.code);seat(c.code).catch(()=>seen.delete(c.code))}
 },fail);
 })();
