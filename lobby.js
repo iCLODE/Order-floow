@@ -53,7 +53,7 @@ lobby.on('value',s=>{
  /* قُبل تحديي: أدخل غرفتي مباشرة بدون رسالة */
  const m=all[uid];
  if(fresh_(m)&&m.by&&rooms[m.code]){
-  if(!busy()&&mode=='l')open(m.code);
+  if(!busy()&&(mode=='l'||mode=='a'))open(m.code);
   /* بعد تسجيل الخصم يُحذف التحدي من القائمة */
   database.ref('chess/'+m.code+'/members/'+m.by).once('value').then(x=>{if(x.val())lobby.child(uid).remove()}).catch(()=>{});
  }

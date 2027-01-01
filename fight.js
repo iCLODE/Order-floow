@@ -288,6 +288,7 @@ function slam(move){
  requestAnimationFrame(step);
 }
 
+window.fighting=()=>busy; /* هل حركة القتال مستمرة؟ */
 window.draw=anm=>{
  if(busy){pending=!!anm;return}
  original(anm);

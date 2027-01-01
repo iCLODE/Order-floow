@@ -42,5 +42,25 @@ setInterval(()=>{
  times();show();
 },1500);
 show();
-if(!myName()&&!queue.length)withName(()=>{});
+/* هاتف واحد: بعد كل حركة يدور المنظر إلى صاحب الدور */
+const view=()=>(mode=='l'?game.turn():side())=='b'?Math.PI:0;
+$('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=view();dirty=true};
+let turned='w',spin=null;
+function rotate(now){
+ requestAnimationFrame(rotate);
+ if(mode!='l'){turned='w';spin=null;return}
+ const t=game.turn();
+ if(t!=turned&&!anim&&!(window.fighting&&fighting())&&!game.game_over()){
+  turned=t;const to=view();
+  spin={from:th,by:Math.atan2(Math.sin(to-th),Math.cos(to-th)),start:now+350};
+ }
+ if(!spin||now<spin.start)return;
+ const u=Math.min(1,(now-spin.start)/800);
+ th=spin.from+spin.by*u*u*(3-2*u);
+ if(u==1)spin=null;
+}
+requestAnimationFrame(rotate);
+/* عند الدخول: الاسم أولاً ثم اللعب ضد الكمبيوتر (متوسط). رابط الدعوة يفتح الغرفة كالمعتاد */
+if(!link)withName(()=>startAI(8,700));
+else if(!myName()&&!queue.length)withName(()=>{});
 })();
