@@ -34,7 +34,9 @@ const L=new T.GLTFLoader();
 const load=(name,fn)=>L.load(name+'.glb',f=>{fn(f.scene);dirty=true},undefined,()=>say('تعذّر تحميل '+name+'.glb'));
 
 /* طاولة البوكر: قطرها 30 وحدة وسطحها عند TOP. لتكبيرها أو تصغيرها غيّر الرقم 30 */
-load('sm_pokertable',m=>{
+/* الوضع الخفيف: طاولة خشبية عادية بدل طاولة البوكر */
+if(LITE)bx(14,.6,18,walnut,0,TOP-.3,0).raycast=()=>{};
+else load('sm_pokertable',m=>{
  const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=40/size.x;
  place(m,sc,{s,y:TOP-size.y*s,shadow:false});
 });
@@ -59,7 +61,7 @@ load('board',m=>{
   const q=new T.Mesh(new T.PlaneGeometry(.46,.46),new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.4,metalness:.4,emissive:col('#3a2c10')}));
   q.rotation.x=-Math.PI/2;q.position.set(x,(h?h.point.y:.012)+.006,z);q.raycast=()=>{};sc.add(q);labels.push(q);
  };
- for(let i=0;i<8;i++)for(const side of[-1,1]){label('abcdefgh'[i],i-3.5,side*5.1);label(String(8-i),side*4.45,i-3.5)}
+ for(let i=0;i<8;i++)for(const side of[-1,1]){label('ABCDEFGH'[i],i-3.5,side*4.45);label(String(8-i),side*4.45,i-3.5)}
  /* تنقلب الكتابة مع دور اللاعب حتى تبقى مقروءة */
  let flip=0;(function turnLabels(){requestAnimationFrame(turnLabels);const a=Math.cos(th)<0?Math.PI:0;if(a!==flip){flip=a;labels.forEach(q=>q.rotation.z=a);dirty=true}})();
  m.traverse(o=>{if(o.isMesh){o.raycast=()=>{};o.material.map.anisotropy=8;o.material.color.copy(col("#b8b8b8"));
