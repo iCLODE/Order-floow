@@ -254,7 +254,7 @@ function walk(move){
  requestAnimationFrame(step);
 }
 
-/* الحصان يقفز عالياً ويسقط على خصمه فيتحطم */
+/* الحصان والقلعة: يقفز عالياً ويسقط على خصمه فيتحطم */
 function slam(move){
  const[x1,z1]=pos(move.from),[x2,z2]=pos(move.to);
  const horse=pieces.children.find(o=>o.userData.sq==move.to),loser=pieces.children[pieces.children.length-1];
@@ -294,7 +294,7 @@ window.draw=anm=>{
  if(!anm||free)return;
  const m=game.history({verbose:true}).pop();
  /* الجندي والملك فقط؛ بقية القطع تتحرك كالقلعة */
- const leap=m&&m.piece=='n'&&m.captured;
+ const leap=m&&(m.piece=='n'||m.piece=='r')&&m.captured;
  if(m&&!m.promotion&&(leap||m.piece=='p'||m.piece=='k'||m.piece=='b'||m.piece=='q')){
   busy=true;try{leap?slam(m):walk(m)}catch(e){busy=false;say('خطأ: '+e.message);original(false)}
  }
