@@ -35,7 +35,8 @@ const load=(name,fn)=>L.load(name+'.glb',f=>{fn(f.scene);dirty=true},undefined,(
 
 /* طاولة البوكر: قطرها 30 وحدة وسطحها عند TOP. لتكبيرها أو تصغيرها غيّر الرقم 30 */
 /* الوضع الخفيف: طاولة خشبية عادية بدل طاولة البوكر */
-if(LITE)bx(14,.6,18,walnut,0,TOP-.3,0).raycast=()=>{};
+/* userData.table يمنع حذفها مع الرقعة القديمة. المقاس يتسع للأوراق والأغراض حول الرقعة */
+if(LITE){const t=bx(26,.6,28,walnut,0,TOP-.31,0);t.userData.table=true;t.raycast=()=>{}}
 else load('sm_pokertable',m=>{
  const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=40/size.x;
  place(m,sc,{s,y:TOP-size.y*s,shadow:false});
@@ -43,7 +44,7 @@ else load('sm_pokertable',m=>{
 
 /* ===== رقعة الرخام: board.glb من مجسم "A Beautiful Game" (Khronos glTF Sample Assets، رخصة CC BY 4.0) =====
    © 2020 ASWF / MaterialX Project، تحويل glTF: Ed Mackey */
-const oldBoard=sc.children.filter(o=>o.isMesh&&!o.userData.sq&&o.position.x===0&&[0,5.65].includes(Math.abs(o.position.z)));
+const oldBoard=sc.children.filter(o=>o.isMesh&&!o.userData.sq&&!o.userData.table&&o.position.x===0&&[0,5.65].includes(Math.abs(o.position.z)));
 load('board',m=>{
  m.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(m);
