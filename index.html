@@ -61,19 +61,19 @@ const M=(c,r,m,o={})=>new T.MeshStandardMaterial(Object.assign({color:col(c),rou
 const gold=M('#f6cc6c',.26,1),silver=M('#e4eaf4',.22,1),sapph=M('#0c47c4',.08,.3,{emissive:col('#021040')}),ruby=M('#b0061c',.05,.3,{emissive:col('#3a0006')});
 /* الفريق الذهبي: رخام أحمر بلمعة، والتذهيب على الحواف البارزة */
 const porph=(()=>{
- const gc=col('#bf8d35');
+ const gc=col('#8e1220'); /* لون الزخرفة الحمراء */
  const skin=m=>{
   m.onBeforeCompile=s=>{
    s.uniforms.giltColor={value:gc};
    s.vertexShader='attribute float gilt;varying float vGilt;varying vec3 vStone;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGilt=gilt;vStone=(modelMatrix*vec4(position,1.)).xyz-modelMatrix[3].xyz;');
    s.fragmentShader='uniform vec3 giltColor;varying float vGilt;varying vec3 vStone;\nfloat sp(vec3 p){return fract(sin(dot(floor(p),vec3(12.9898,78.233,37.719)))*43758.5453);}\n'+s.fragmentShader
-    .replace('#include <color_fragment>','#include <color_fragment>\nfloat g=smoothstep(.35,.65,vGilt);diffuseColor.rgb*=.75+.4*sp(vStone*38.)+step(.93,sp(vStone*75.))*1.2;diffuseColor.rgb=mix(diffuseColor.rgb,giltColor,g);')
-    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,1.,g);');
+    .replace('#include <color_fragment>','#include <color_fragment>\nfloat g=smoothstep(.35,.65,vGilt);diffuseColor.rgb*=.9+.18*sp(vStone*38.);diffuseColor.rgb=mix(diffuseColor.rgb,giltColor,g);')
+    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.3,g);');
   };
   m.clone=function(){return skin(T.MeshStandardMaterial.prototype.clone.call(this))};
   return m;
  };
- return skin(M('#5c1219',.24,.12));
+ return skin(M('#d4a037',.28,.9));
 })();
 /* يحدد الحواف البارزة: أعلى 16% من الرؤوس تحدباً */
 function gild(geo){
@@ -88,7 +88,7 @@ function gild(geo){
  }
  for(let i=0;i<n;i++){const j=id[i];if(done[j]||!cnt[j])continue;done[j]=1;
   c[j]=((P.getX(i)-sum[j*3]/cnt[j])*N.getX(i)+(P.getY(i)-sum[j*3+1]/cnt[j])*N.getY(i)+(P.getZ(i)-sum[j*3+2]/cnt[j])*N.getZ(i))/(len[j]/cnt[j]||1)}
- const cut=Float32Array.from(c).sort()[Math.floor(u*.84)],g=new Float32Array(n);
+ const cut=Float32Array.from(c).sort()[Math.floor(u*.82)],g=new Float32Array(n);
  for(let i=0;i<n;i++)g[i]=c[id[i]]>cut?1:0;
  geo.setAttribute('gilt',new T.BufferAttribute(g,1));
 }
@@ -190,6 +190,11 @@ function mark(){
  const l=free?free.last:game.history({verbose:true}).pop();if(l){disc(l.from,0xd8ae5e,.48,.3);disc(l.to,0xd8ae5e,.48,.5)}
  if(sel){disc(sel,0x35c46a,.48,.6);if(!free)for(const m of game.moves({square:sel,verbose:true}))disc(m.to,m.captured?0xe0352b:0x35c46a,m.captured?.47:.17,.7)}
 }
+
+/* لعبة الهاتف الواحد المحفوظة */
+let soloName='';
+function saveSolo(){store('solo',{pgn:ser(),name:soloName,t:Date.now()});store('last','l')}
+function openSolo(){const s=store('solo');if(!s)return;leave();mode='l';room=null;load(s.pgn);soloName=s.name||'';result=getResult();th=game.turn()=='b'?Math.PI:0;setURL(location.pathname);store('last','l');say('لاعبان على هذا الهاتف.');draw()}
 
 /* النوافذ */
 const queue=[];
@@ -375,7 +380,7 @@ function peerStart(code){
 /* فتح الغرفة وإيقاظ الاتصال */
 function leave(){if(bot)bot.terminate();bot=null;if(net)net.close();net=null;queue.length=0;show()}
 function open(code){
- leave();room=code;const r=rooms[code];mode=r.host?'h':'g';role=r.role||'b';cur=r.pgn||'';load(cur);result=r.result||null;th=side()=='b'?Math.PI:0;
+ leave();store('last','r');room=code;const r=rooms[code];mode=r.host?'h':'g';role=r.role||'b';cur=r.pgn||'';load(cur);result=r.result||null;th=side()=='b'?Math.PI:0;
  setURL(location.pathname+(r.host?'#h=':'#j=')+code);draw();say('جارٍ الاتصال…');
  if(DB_URL?!window.firebase:!window.Peer)return say('تعذّر تحميل مكتبة الاتصال. تأكد من الإنترنت ثم أعد تحميل الصفحة.');
  try{net=DB_URL?fbStart(code):peerStart(code)}catch(e){say('تعذّر بدء الاتصال. تأكد من رابط السيرفر.')}
@@ -388,7 +393,7 @@ addEventListener('pageshow',e=>{if(e.persisted)wake()});
 function think(){if(mode=='a'&&bot&&!game.game_over()&&game.turn()=='b'){say('الكمبيوتر يفكر…');bot.postMessage('position fen '+game.fen());bot.postMessage('go movetime '+bot.time)}}
 function over(){result=getResult();if(!result)return;if(mode=='a')ending();else ask('انتهت المباراة',$('st').textContent,[['حسناً']])}
 function startAI(skill,time){
- local();load('');draw();mode='a';role='w';say('جارٍ تحميل محرك Stockfish…');
+ local();store('last','a');load('');draw();mode='a';role='w';say('جارٍ تحميل محرك Stockfish…');
  try{const w=bot=new Worker(URL.createObjectURL(new Blob(["importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js')"],{type:'text/javascript'})));w.time=time;
   w.onerror=()=>say('تعذّر تحميل المحرك. تأكد من الإنترنت.');
   w.onmessage=e=>{if(w!==bot)return;const t=String(e.data);if(t=='readyok'){say('دورك. أنت الذهبي.');think()}
@@ -402,7 +407,8 @@ function local(){leave();mode='l';room=null;result=null;th=0;load(fresh());setUR
 $('bNew').onclick=()=>withName(()=>{const c=Math.random().toString(36).slice(2,8);rooms[c]={host:true,role:'w',pgn:fresh(),members:{},t:Date.now()};saveRooms();open(c)});
 $('bJoin').onclick=()=>ask('انضم برمز','اكتب رمز الغرفة.',[['دخول',v=>join(v.toLowerCase())],['إلغاء']],'');
 $('bRooms').onclick=()=>{const list=Object.entries(rooms).sort((a,b)=>b[1].t-a[1].t);
- ask('غرفي',list.length?'اضغط على غرفة لفتحها.':'لا توجد غرف بعد.',[...list.map(([c,r])=>[c+' | '+(r.host?'غرفتي':'ضيف')+' | '+(r.result?'مغلقة':'محجوزة'),()=>ask('الغرفة '+c,'',[['فتح',()=>open(c)],['حذف نهائي',()=>{delete rooms[c];saveRooms();if(room==c)local()}],['رجوع']])]),['إغلاق']])};
+ const solo=store('solo');
+ ask('غرفي',list.length||solo?'اضغط على غرفة لفتحها.':'لا توجد غرف بعد.',[...(solo?[['هاتف واحد | محفوظة',openSolo]]:[]),...list.map(([c,r])=>[c+' | '+(r.host?'غرفتي':'ضيف')+' | '+(r.result?'مغلقة':'محجوزة'),()=>ask('الغرفة '+c,'',[['فتح',()=>open(c)],['حذف نهائي',()=>{delete rooms[c];saveRooms();if(room==c)local()}],['رجوع']])]),['إغلاق']])};
 $('bInv').onclick=async()=>{if(!room)return say('أنشئ غرفة أولاً.');const url=location.origin+location.pathname+'#j='+room;
  try{if(navigator.share)await navigator.share({title:'العب معي شطرنج',url});else{await navigator.clipboard.writeText(url);say('نُسخ الرابط.')}}catch(e){}};
 $('bLocal').onclick=local;
@@ -414,7 +420,7 @@ function tap(sq){
  const t=game.turn();
  if(mode!='l'&&((!free&&side()!=t)||((mode=='h'||mode=='g')&&!(net&&net.ready()))))return;
  if(sel&&legal(sel,sq)){const from=sel;sel=null;
-  if(mode=='l'||mode=='a'){apply(from,sq);draw(true);over();think()}
+  if(mode=='l'||mode=='a'){apply(from,sq);if(mode=='l')saveSolo();draw(true);over();think()}
   else if(role=='w'||role=='b')net.move(from,sq);
   else net.suggest(from,sq);
   mark();
@@ -437,6 +443,12 @@ cv.onpointerup=e=>{if(!pts.delete(e.pointerId)||pts.size||moved)return;ray.setFr
 cv.onpointercancel=e=>pts.delete(e.pointerId);
 /* في الحاسوب: عجلة الفأرة للتقريب والإبعاد */
 cv.addEventListener('wheel',e=>{e.preventDefault();zm=clamp(zm*Math.exp(-e.deltaY*(e.deltaMode?.04:.0012)),.7,3.5);if(zm<=1.02)tx=tz=0;dirty=true},{passive:false});
+/* أسهم الكيبورد: يمين/يسار تدوير، أعلى/أسفل إمالة */
+addEventListener('keydown',e=>{
+ const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,-.07],ArrowDown:[0,.07]}[e.key];
+ if(!k||$('modal').style.display=='flex'||e.target.type=='range')return;
+ e.preventDefault();th+=k[0];ph=clamp(ph+k[1],.05,1.45);dirty=true;
+});
 $('bMenu').onclick=()=>{const m=$('menu');m.style.display=m.style.display=='none'?'block':'none'};
 $('menu').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')$('menu').style.display='none'});
 $('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=side()=='b'?Math.PI:0;dirty=true};
@@ -472,11 +484,11 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=15"></script>
+ <script src="pieces.js?v=16"></script>
  <script src="decor.js?v=6"></script>
 <script src="fight.js?v=19"></script>
-<script src="lobby.js?v=7"></script>
-<script src="players.js?v=3"></script>
+<script src="lobby.js?v=8"></script>
+<script src="players.js?v=4"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}

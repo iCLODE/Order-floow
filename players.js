@@ -1,13 +1,15 @@
 /* اسم الخصم وعدد المتصلين بالشريط السفلي، ومزامنة وقت الغرفة */
 (()=>{
-const who=document.createElement('div');who.style.cssText='font:700 14px Tahoma;line-height:1.8';
+const who=document.createElement('div');who.style.cssText='display:flex;justify-content:center;align-items:center;gap:10px;font:700 13px Tahoma;white-space:nowrap;padding:4px 0';
 $('bot').appendChild(who);
 /* القائمة تُفتح من زر الإعدادات بالأعلى فقط */
 $('bMenu').parentNode.style.display='none';$('menu').appendChild($('bView'));
-let all=null,sent='',local2='';
+let all=null,sent='';
 const clean=n=>String(n||'').slice(0,20);
-$('bLocal').onclick=()=>{local();local2='';ask('اسم خصمك','من يلعب معك على هذا الهاتف؟',[['متابعة',v=>{local2=clean(v).trim();if(!local2)$('bLocal').onclick();else showTurn()}]],'')};
+const newSolo=()=>ask('اسم خصمك','من يلعب معك على هذا الهاتف؟',[['متابعة',v=>{const n=clean(v).trim();if(!n)return newSolo();local();soloName=n;saveSolo();showTurn()}],['إلغاء']],'');
+$('bLocal').onclick=()=>store('solo')?ask('هاتف واحد','لديك لعبة محفوظة.',[['أكمل اللعبة',openSolo],['لعبة جديدة',newSolo],['إلغاء']]):newSolo();
 let db=null,me=null,watched='';
+soloName=(store('solo')||{}).name||'';
 if(window.firebase&&DB_URL){
  if(!database){firebase.initializeApp({databaseURL:DB_URL});database=firebase.database()}
  db=database;me=db.ref('chess/online/'+uid);
@@ -25,7 +27,7 @@ function times(){
 }
 function opponent(){
  if(mode=='a')return 'الكمبيوتر';
- if(mode=='l')return local2||'لم يُحدَّد (من القائمة: هاتف واحد)';
+ if(mode=='l')return soloName||'لم يُحدَّد';
  const r=rooms[room]||{},other=side()=='w'?'b':'w';
  const live=Object.entries(all||{}).find(([id,p])=>id!=uid&&p.room==room&&p.role==other);
  if(live){if(r.opp!=live[1].name){r.opp=clean(live[1].name);saveRooms()}return r.opp+' 🟢'}
@@ -36,7 +38,7 @@ function opponent(){
 /* اسم صاحب كل لون. إن لم يُعرف يبقى اسم اللون */
 window.playerName=c=>{
  if(mode=='a')return c=='w'?myName():'الكمبيوتر';
- if(mode=='l')return c=='w'?myName():local2;
+ if(mode=='l')return c=='w'?myName():soloName;
  if(role==c)return myName();
  const r=rooms[room]||{};
  const live=Object.entries(all||{}).find(([id,p])=>id!=uid&&p.room==room&&p.role==c);
@@ -46,7 +48,10 @@ window.playerName=c=>{
 };
 function show(){
  who.textContent='';
- for(const t of['👤 الخصم: '+opponent(),'🌐 المتصلون بالموقع: '+(all?Object.keys(all).length:'—')]){const d=document.createElement('div');d.textContent=t;who.appendChild(d)}
+ const add=(t,css)=>{const d=document.createElement('span');d.textContent=t;d.style.cssText=css;who.appendChild(d)};
+ add('🌐 المتصلون بالموقع: '+(all?Object.keys(all).length:'—'),'flex:none');
+ add('•','flex:none;opacity:.5');
+ add('الخصم: '+opponent(),'min-width:0;overflow:hidden;text-overflow:ellipsis');
 }
 setInterval(()=>{
  if(me&&myName()){const v={name:myName(),room:room||'',role:room?role:''},k=JSON.stringify(v);if(k!=sent){sent=k;me.set(v).catch(()=>{sent=''})}}
@@ -55,7 +60,7 @@ setInterval(()=>{
 show();
 /* هاتف واحد: بعد كل حركة يدور المنظر إلى صاحب الدور */
 const view=()=>(mode=='l'?game.turn():side())=='b'?Math.PI:0;
-$('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=view();dirty=true};
+$('bView').onclick=()=>{pts.clear();moved=false;sel=null;mark();zm=1;tx=tz=0;ph=.5;th=view();dirty=true};
 let turned='w',spin=null;
 function rotate(now){
  requestAnimationFrame(rotate);
@@ -72,6 +77,6 @@ function rotate(now){
 }
 requestAnimationFrame(rotate);
 /* عند الدخول: الاسم أولاً ثم اللعب ضد الكمبيوتر (متوسط). رابط الدعوة يفتح الغرفة كالمعتاد */
-if(!link)withName(()=>startAI(8,700));
+if(!link)withName(()=>store('last')=='l'&&store('solo')?openSolo():startAI(8,700));
 else if(!myName()&&!queue.length)withName(()=>{});
 })();
