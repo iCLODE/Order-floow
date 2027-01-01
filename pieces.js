@@ -8,16 +8,16 @@ if(cache.nb)cache.nb.traverse(o=>{if(o.isMesh){o.material.color.copy(silver.colo
 sun.castShadow=false;
 /* دقة رسم أعلى */
 const setRatio=ren.setPixelRatio.bind(ren);
-ren.setPixelRatio=v=>setRatio(v<1?1.1:Math.min(devicePixelRatio,2));
-ren.setPixelRatio(2);fit();
+if(!LITE){ren.setPixelRatio=v=>setRatio(v<1?1.1:Math.min(devicePixelRatio,2));
+ren.setPixelRatio(2);fit()}
 /* ذهبي معتّق فيه قليل من السواد. للأفتح جرّب #d6a240 وللأغمق #a87a2c */
 gold.color.copy(col('#bf8d35'));gold.roughness=.3;
 const drawBase=draw;
 /* ميلان الحصان بالدرجات حتى يظهر جانبه. 0 = متجه للأمام */
 const KNIGHT_TURN=35;
-draw=anm=>{for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].rotation.y=(c=='w'?-1:1)*Math.PI/2+KNIGHT_TURN*Math.PI/180;for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].traverse(o=>{if(o.isMesh&&o.material.side!=T.DoubleSide){o.material.side=T.DoubleSide;o.material.needsUpdate=true}});drawBase(anm)};
+draw=anm=>{if(!LITE)for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].rotation.y=(c=='w'?-1:1)*Math.PI/2+KNIGHT_TURN*Math.PI/180;for(const c of ['w','b'])if(!LITE&&cache['n'+c])cache['n'+c].traverse(o=>{if(o.isMesh&&o.material.side!=T.DoubleSide){o.material.side=T.DoubleSide;o.material.needsUpdate=true}});drawBase(anm)};
 draw();
-for(const [t,height] of [['p',1.45],['b',1.95],['q',2],['k',2.3]]){
+for(const [t,height] of LITE?[]:[['p',1.45],['b',1.95],['q',2],['k',2.3]]){
  new T.GLTFLoader().load({p:'soldier.glb?v=3',b:'bishop.glb',q:'queen.glb',k:'king.glb'}[t],f=>{
   for(const c of ['w','b']){
    const m=f.scene.clone(),g=new T.Group();
@@ -70,3 +70,22 @@ cv.onpointermove=e=>{
 };
 const drop=()=>{grab=null;cv.style.cursor=''};
 for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,drop);
+
+/* زر اختيار الرسوم في القائمة، وتنبيه إذا كانت الحركة ثقيلة رغم الكشف */
+const setGfx=v=>{try{localStorage.setItem('gfx',v)}catch(e){return}location.reload()};
+const gfxBtn=document.createElement('button');
+gfxBtn.textContent='الرسوم: '+{auto:'تلقائي'+(LITE?' (خفيف)':' (كامل)'),lite:'خفيف',full:'كامل'}[GFX];
+gfxBtn.onclick=()=>setGfx({auto:'lite',lite:'full',full:'auto'}[GFX]);
+$('menu').appendChild(gfxBtn);
+if(!LITE&&GFX=='auto'){
+ let frames=0,start=0,slow=0;
+ const watch=now=>{
+  if(!start||document.hidden||now-start>6000){start=now;frames=0}
+  else if(++frames&&now-start>=3000){
+   slow=frames*1000/(now-start)<24?slow+1:0;start=now;frames=0;
+   if(slow>=3&&$('modal').style.display!='flex')return ask('الحركة ثقيلة','هل تريد الوضع الخفيف؟ ستُعاد اللعبة، وقد تبدأ مباراة الكمبيوتر من جديد.',[['نعم',()=>setGfx('lite')],['لا']]);
+  }
+  requestAnimationFrame(watch);
+ };
+ setTimeout(()=>requestAnimationFrame(watch),10000);
+}
