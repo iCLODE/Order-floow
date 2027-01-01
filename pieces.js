@@ -49,3 +49,24 @@ for(const [t,height] of [['p',1.45],['b',1.95],['q',2],['k',2.3]]){
 /* بلا صورة محيطة. السماح بإمالة المنظر أكثر لرؤية الطاولة */
 const moveCam=cv.onpointermove;
 cv.onpointermove=e=>{const p=pts.get(e.pointerId),before=ph,dy=p?e.clientY-p.y:0;moveCam(e);if(p&&pts.size==1&&moved)ph=clamp(before-dy*.005,.05,1.45)};
+
+/* زر الفأرة الأيمن: يمسك المكان الذي تحت المؤشر ويسحب الكاميرا معه */
+let grab=null;
+const floor=new T.Plane(new T.Vector3(0,1,0),0);
+const under=e=>{ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);return ray.ray.intersectPlane(floor,new T.Vector3())};
+const downBase=cv.onpointerdown,dragBase=cv.onpointermove;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.onpointerdown=e=>{
+ if(e.pointerType!='mouse'||e.button!=2)return downBase(e);
+ e.preventDefault();grab=under(e);
+ if(grab){try{cv.setPointerCapture(e.pointerId)}catch(x){}cv.style.cursor='grabbing'}
+};
+cv.onpointermove=e=>{
+ if(!grab)return dragBase(e);
+ const now=under(e);if(!now)return;
+ const x=clamp(tx+grab.x-now.x,-5,5),z=clamp(tz+grab.z-now.z,-6,6);
+ cam.position.x+=x-tx;cam.position.z+=z-tz;cam.updateMatrixWorld();
+ tx=x;tz=z;dirty=true;
+};
+const drop=()=>{grab=null;cv.style.cursor=''};
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,drop);
