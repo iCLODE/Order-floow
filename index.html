@@ -75,22 +75,24 @@ const porph=(()=>{
  };
  return skin(M('#5c1219',.18,.12));
 })();
-/* الفريق الثاني: رمادي، والأسود على الحواف البارزة */
+/* الفريق الثاني: رمادي، والذهبي اللامع على الحواف البارزة */
 (()=>{
- const ink=col('#08080a');
+ const ink=col('#f2c14e');
  const skin=m=>{
   m.onBeforeCompile=s=>{
    s.uniforms.inkColor={value:ink};
    s.vertexShader='attribute float gilt;varying float vInk;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvInk=gilt;');
-   s.fragmentShader='uniform vec3 inkColor;varying float vInk;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,inkColor,smoothstep(.15,.65,vInk));')
-    .replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,inkColor,smoothstep(.4,.85,1.-abs(dot(normal,normalize(vViewPosition))))*.92);');
+   s.fragmentShader='uniform vec3 inkColor;varying float vInk;\n'+s.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\nfloat e=max(smoothstep(.15,.65,vInk),smoothstep(.4,.85,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))));diffuseColor.rgb=mix(diffuseColor.rgb,inkColor,e);')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.16,e);')
+    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,1.,e);');
   };
   m.clone=function(){return skin(T.MeshStandardMaterial.prototype.clone.call(this))};
   return m;
  };
  skin(silver);
 })();
-const onyx=M('#0b0b0d',.25,.4);
+const onyx=M('#f2c14e',.16,1);
 /* يحدد الحواف البارزة: أعلى 16% من الرؤوس تحدباً */
 function gild(geo){
  if(geo.attributes.gilt)return;
