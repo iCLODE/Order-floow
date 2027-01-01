@@ -70,6 +70,8 @@ if(!LITE){const mark=v=>{try{v?localStorage.setItem('gfxBoot','1'):localStorage.
 const ren=new T.WebGLRenderer({antialias:!LITE});ren.setPixelRatio(LITE?1:Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=false;ren.shadowMap.autoUpdate=false;ren.shadowMap.type=T.PCFSoftShadowMap;
 ren.domElement.addEventListener('webglcontextlost',()=>{if(!LITE){try{localStorage.setItem('gfx','lite')}catch(e){return}location.reload()}});
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;document.body.appendChild(ren.domElement);
+/* الرقعة مخفية في CSS حتى يحمّل fight.js الشخصيات، والوضع الخفيف لا يحمّله فنظهرها فوراً */
+if(LITE){ren.domElement.style.animation='none';ren.domElement.style.visibility='visible'}
 const sc=new T.Scene(),col=c=>new T.Color(c).convertSRGBToLinear();sc.background=col(0x070606);
 const cam=new T.PerspectiveCamera(36,1,.5,200);
 function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
