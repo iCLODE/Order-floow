@@ -69,7 +69,6 @@ credit.textContent='Chessboard: "A Beautiful Game" © ASWF, Ed Mackey (CC BY 4.0
 /* أدوات الكتابة في الطرف القريب، أمام أغراضك القديمة */
 load('stationery',m=>{
  const put=(n,x,z,turn,s=18)=>{const o=m.getObjectByName('stationery_supplies_'+n);if(o)place(o,low,{s,x,z:z-.6,turn})};
- put('pencilcup',5,9.6,0);
  put('pen_fancy',.3,10,.18);
  put('pen_blue',.5,10.6,.05);
  put('pencil_used',.2,11.2,-.12);

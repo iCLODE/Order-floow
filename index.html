@@ -196,7 +196,8 @@ function show(){
  for(const[label,fn]of q.btns){const row=el('div','');row.className='row';el('button',label,row).onclick=()=>{queue.shift();show();if(fn)fn(inp&&inp.value.trim())}}
  $('modal').style.display='flex';
 }
-const withName=fn=>{const n=store('name');if(n)return fn(n);ask('ما اسمك؟','يظهر لصاحب الغرفة.',[['متابعة',v=>{const x=(v||'لاعب').slice(0,20);store('name',x);fn(x)}]],'')};
+const myName=()=>{const n=String(store('name')||'').trim();return n=='لاعب'?'':n};
+const withName=fn=>{if(myName())return fn(myName());ask('ما اسمك؟','الاسم ضروري حتى يعرفك خصمك.',[['متابعة',v=>{const x=String(v||'').trim().slice(0,20);if(x&&x!='لاعب')store('name',x);withName(fn)}]],'')};
 function ending(){
  if(!result)return;const mine=side();
  const title=result=='d'?'تعادل':result==mine?'🏆 مبروك، لقد فزت!':'💔 خسرت هذه المباراة';
@@ -465,9 +466,10 @@ if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
  <script src="pieces.js?v=15"></script>
- <script src="decor.js?v=5"></script>
+ <script src="decor.js?v=6"></script>
 <script src="fight.js?v=18"></script>
 <script src="lobby.js?v=5"></script>
+<script src="players.js?v=1"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}
@@ -492,10 +494,15 @@ loop();
  let key,secs=0,last=Date.now();
  const tick=()=>{
   const now=Date.now(),k=mode+room,started=game.history().length||(free&&free.last);
-  if(k!==key||!started){key=k;secs=0}
+  const r=(mode=='h'||mode=='g')&&rooms[room];
+  if(r){ /* وقت الغرفة: من أول فتح لها حتى نهاية المباراة */
+   if(result&&!r.end){r.end=now;saveRooms()}
+   key=k;secs=Math.max(0,((result?r.end:now)-(r.created||r.t))/1000)}
+  else if(k!==key||!started){key=k;secs=0}
   else if(!result&&!game.game_over())secs+=(now-last)/1000;
   last=now;
-  const s=Math.floor(secs);clock.textContent='⏱ '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  const s=Math.floor(secs);const p=n=>String(n).padStart(2,'0'),d=Math.floor(s/86400),hr=Math.floor(s/3600)%24;
+  clock.textContent='⏱ '+(d?d+'ي ':'')+(d||hr?p(hr)+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60);
  };
  tick();setInterval(tick,1000);
 })();
