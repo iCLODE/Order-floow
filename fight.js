@@ -46,7 +46,7 @@ function turn(v,n,py,pz,a){ /* دوران حول محور أفقي جانبي */
 /* الجندي الروماني soldier.glb: طوله 1 وقدماه عند الصفر ووجهه نحو +z، بلا منصة */
 function soldier(v,n,q){
  const x=v[0],y=v[1],z=v[2];
- if(y<.45&&!(x>.13&&y>.28)){ /* الساقان دون الترس */
+ if(y<.45&&!(x>.13&&y>.28)&&!(z<-.16&&y>.27)){ /* دون غمد السيف */ /* الساقان دون الترس */
   const side=ramp(-.03,.03,x),mix=i=>q.l[i]*(1-side)+q.r[i]*side;
   turn(v,n,.27,-.03,mix(1)*ramp(.30,.23,y));
   turn(v,n,.45,-.03,mix(0)*ramp(.45,.31,y));
@@ -55,8 +55,8 @@ function soldier(v,n,q){
     u=Math.max(0,Math.min(1,(w[0]*d[0]+w[1]*d[1]+w[2]*d[2])/(d[0]*d[0]+d[1]*d[1]+d[2]*d[2])));
     return 1-ramp(r,r+.025,Math.hypot(w[0]-d[0]*u,w[1]-d[1]*u,w[2]-d[2]*u))},
    elbow=[-.235,.65,-.05],hand=[-.23,.53,0];
-  const arm=x<-.14?Math.max(near([-.19,.75,-.04],elbow,.055),near(elbow,hand,.055)):0,
-   sword=near(hand,[.05,.575,.235],.045);
+  const arm=x<-.14?Math.max(near([-.19,.75,-.04],elbow,.055),near(elbow,hand,.08)):0,
+   sword=near(hand,[.05,.575,.235],.06);
   turn(v,n,.75,-.04,q.arm*Math.max(arm,sword));
  }
 }
