@@ -72,7 +72,7 @@ const drop=()=>{grab=null;cv.style.cursor=''};
 for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,drop);
 
 /* زر اختيار الرسوم في القائمة، وتنبيه إذا كانت الحركة ثقيلة رغم الكشف */
-const setGfx=v=>{try{localStorage.setItem('gfx',v)}catch(e){return}location.reload()};
+const setGfx=v=>{try{localStorage.setItem('gfx',v);localStorage.removeItem('gfxBoot')}catch(e){return}location.reload()};
 const gfxBtn=document.createElement('button');
 gfxBtn.textContent='الرسوم: '+{auto:'تلقائي'+(LITE?' (خفيف)':' (كامل)'),lite:'خفيف',full:'كامل'}[GFX];
 gfxBtn.onclick=()=>setGfx({auto:'lite',lite:'full',full:'auto'}[GFX]);

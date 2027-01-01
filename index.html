@@ -52,16 +52,23 @@ const ROLE={w:'الذهبي (صاحب الغرفة)',b:'الفضي',hw:'مساع
 /* المشهد */
 /* كشف الهواتف الضعيفة. الاختيار اليدوي من القائمة له الأولوية */
 window.GFX=(()=>{try{return localStorage.getItem('gfx')}catch(e){return null}})()||'auto';
+/* في الهواتف: الوضع الخفيف هو الأصل، والكامل فقط لمعالج رسوم قوي معروف (بمستوى Exynos 2100 / Snapdragon 865 فأعلى) */
 window.LITE=GFX=='lite'||(GFX=='auto'&&(()=>{
- const ua=navigator.userAgent;if(!/Android|iPhone|iPad|Mobile/i.test(ua))return false;
- const ios=/iPhone|iPad/i.test(ua),cores=navigator.hardwareConcurrency||8,mem=navigator.deviceMemory||8;
- if(mem<=4||cores<=(ios?2:4))return true;
+ try{if(localStorage.getItem('gfxBoot'))return true}catch(e){} /* انهارت المحاولة السابقة */
+ const ua=navigator.userAgent,touch=navigator.maxTouchPoints>1;
+ if(!touch&&!/Android|iPhone|iPad|Mobile/i.test(ua))return false;
+ if((navigator.deviceMemory||8)<=4)return true;
+ if(/iPhone|iPad|Macintosh/i.test(ua))return (navigator.hardwareConcurrency||4)<4;
  try{const g=document.createElement('canvas').getContext('webgl');if(!g)return true;
-  const x=g.getExtension('WEBGL_debug_renderer_info'),name=x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):'';
+  const x=g.getExtension('WEBGL_debug_renderer_info'),name=String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER));
   const l=g.getExtension('WEBGL_lose_context');if(l)l.loseContext();
-  return /Mali-(4|T)|Mali-G(31|51|52)\b|Adreno[^0-9]*(3\d\d|4\d\d|50\d|61[0-2])\b|PowerVR/i.test(name)}catch(e){return false}
+  return !/Adreno[^0-9]*(650|660|690|725|73\d|74\d|75\d|8\d\d)|Xclipse|Immortalis|Mali-G(77|78|[79]\d\d)/i.test(name)}catch(e){return true}
 })());
+/* إذا انهار الوضع الكامل (شاشة سوداء أو إغلاق) يفتح خفيفاً في المرة التالية */
+if(!LITE){const mark=v=>{try{v?localStorage.setItem('gfxBoot','1'):localStorage.removeItem('gfxBoot')}catch(e){}};
+ mark(1);setTimeout(()=>mark(0),20000);addEventListener('pagehide',()=>mark(0))}
 const ren=new T.WebGLRenderer({antialias:!LITE});ren.setPixelRatio(LITE?1:Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=false;ren.shadowMap.autoUpdate=false;ren.shadowMap.type=T.PCFSoftShadowMap;
+ren.domElement.addEventListener('webglcontextlost',()=>{if(!LITE){try{localStorage.setItem('gfx','lite')}catch(e){return}location.reload()}});
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;document.body.appendChild(ren.domElement);
 const sc=new T.Scene(),col=c=>new T.Color(c).convertSRGBToLinear();sc.background=col(0x070606);
 const cam=new T.PerspectiveCamera(36,1,.5,200);
@@ -513,7 +520,7 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=lite1"></script>
+ <script src="pieces.js?v=lite2"></script>
  <script>if(!LITE)document.write('<script src="decor.js?v=9"><\/script><script src="fight.js?v=19"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
 <script src="players.js?v=4"></script>
