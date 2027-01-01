@@ -59,6 +59,39 @@ function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.heig
 e.mapping=T.EquirectangularReflectionMapping;sc.environment=new T.PMREMGenerator(ren).fromEquirectangular(e).texture}
 const M=(c,r,m,o={})=>new T.MeshStandardMaterial(Object.assign({color:col(c),roughness:r,metalness:m},o));
 const gold=M('#f6cc6c',.26,1),silver=M('#e4eaf4',.22,1),sapph=M('#0c47c4',.08,.3,{emissive:col('#021040')}),ruby=M('#b0061c',.05,.3,{emissive:col('#3a0006')});
+/* الفريق الذهبي: رخام أحمر بلمعة، والتذهيب على الحواف البارزة */
+const porph=(()=>{
+ const gc=col('#bf8d35');
+ const skin=m=>{
+  m.onBeforeCompile=s=>{
+   s.uniforms.giltColor={value:gc};
+   s.vertexShader='attribute float gilt;varying float vGilt;varying vec3 vStone;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGilt=gilt;vStone=(modelMatrix*vec4(position,1.)).xyz-modelMatrix[3].xyz;');
+   s.fragmentShader='uniform vec3 giltColor;varying float vGilt;varying vec3 vStone;\nfloat sp(vec3 p){return fract(sin(dot(floor(p),vec3(12.9898,78.233,37.719)))*43758.5453);}\n'+s.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\nfloat g=smoothstep(.35,.65,vGilt);diffuseColor.rgb*=.75+.4*sp(vStone*38.)+step(.93,sp(vStone*75.))*1.2;diffuseColor.rgb=mix(diffuseColor.rgb,giltColor,g);')
+    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,1.,g);');
+  };
+  m.clone=function(){return skin(T.MeshStandardMaterial.prototype.clone.call(this))};
+  return m;
+ };
+ return skin(M('#5c1219',.24,.12));
+})();
+/* يحدد الحواف البارزة: أعلى 16% من الرؤوس تحدباً */
+function gild(geo){
+ if(geo.attributes.gilt)return;
+ const P=geo.attributes.position,N=geo.attributes.normal,n=P.count,I=geo.index,ids=new Map(),id=new Int32Array(n);
+ for(let i=0;i<n;i++){const k=P.getX(i).toFixed(5)+','+P.getY(i).toFixed(5)+','+P.getZ(i).toFixed(5);if(!ids.has(k))ids.set(k,ids.size);id[i]=ids.get(k)}
+ const u=ids.size,sum=new Float64Array(u*3),len=new Float64Array(u),cnt=new Float64Array(u),c=new Float32Array(u),done=new Uint8Array(u);
+ const total=I?I.count:n,at=i=>I?I.getX(i):i;
+ for(let t=0;t<total;t+=3)for(let e=0;e<3;e++){
+  const a=at(t+e),b=at(t+(e+1)%3),d=Math.hypot(P.getX(a)-P.getX(b),P.getY(a)-P.getY(b),P.getZ(a)-P.getZ(b));
+  for(const[x,y]of[[a,b],[b,a]]){const j=id[x];sum[j*3]+=P.getX(y);sum[j*3+1]+=P.getY(y);sum[j*3+2]+=P.getZ(y);len[j]+=d;cnt[j]++}
+ }
+ for(let i=0;i<n;i++){const j=id[i];if(done[j]||!cnt[j])continue;done[j]=1;
+  c[j]=((P.getX(i)-sum[j*3]/cnt[j])*N.getX(i)+(P.getY(i)-sum[j*3+1]/cnt[j])*N.getY(i)+(P.getZ(i)-sum[j*3+2]/cnt[j])*N.getZ(i))/(len[j]/cnt[j]||1)}
+ const cut=Float32Array.from(c).sort()[Math.floor(u*.84)],g=new Float32Array(n);
+ for(let i=0;i<n;i++)g[i]=c[id[i]]>cut?1:0;
+ geo.setAttribute('gilt',new T.BufferAttribute(g,1));
+}
 const sqL=M('#ffffff',.18,0,{map:wood('#e2c38e','#96682f')}),sqD=M('#ffffff',.16,.1,{map:wood('#5c321c','#1d0c05')}),lacq=M('#160b09',.15,.3);
 function add(geo,mat,x=0,y=0,z=0,par=sc){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m}
 const bx=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
@@ -107,7 +140,7 @@ const h=new T.Shape();h.moveTo(-.24,0);h.bezierCurveTo(-.36,.25,-.36,.62,-.12,.8
 const HG=new T.ExtrudeGeometry(h,{depth:.14,bevelThickness:.11,bevelSize:.05,bevelSegments:8,curveSegments:24});HG.translate(0,0,-.07);
 const ball=new T.SphereGeometry(1,20,14),gem=new T.OctahedronGeometry(1,1),ringG={};
 function build(t,c){
- const g=new T.Group(),m=c=='w'?gold:silver,jewel=c=='w'?ruby:sapph;add(GEO[t],m,0,0,0,g);
+ const g=new T.Group(),m=c=='w'?porph:silver,jewel=c=='w'?ruby:sapph;add(GEO[t],m,0,0,0,g);
  const ring=(r,y,tube=.022)=>add(ringG[r+'_'+tube]=ringG[r+'_'+tube]||new T.TorusGeometry(r,tube,8,48),gold,0,y,0,g).rotation.x=Math.PI/2;
  const orb=(r,x,y,z,mat,geo=ball,p=g)=>add(geo,mat,x,y,z,p).scale.setScalar(r);
  const crown=(n,r,y,s,mat)=>{for(let i=0;i<n;i++){const a=i*2*Math.PI/n;orb(s,Math.sin(a)*r,y,Math.cos(a)*r,mat,gem)}};
@@ -420,7 +453,7 @@ new T.GLTFLoader().load('knight.glb',f=>{
   m.scale.multiplyScalar(Math.min(2.1/s.y,1.1/Math.max(s.x,s.z)));
   const b=new T.Box3().setFromObject(m),p=b.getCenter(new T.Vector3());
   m.position.x-=p.x;m.position.z-=p.z;m.position.y-=b.min.y;
-  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const old=o.material,mt=(c=='w'?gold:silver).clone();if(c=='w'){mt.color.setRGB(1,.766,.336);mt.roughness=.28}mt.metalness=1;mt.normalMap=old.normalMap;mt.normalScale.copy(old.normalScale);o.material=mt});
+  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const old=o.material,mt=(c=='w'?porph:silver).clone();if(c=='w')gild(o.geometry);else mt.metalness=1;mt.normalMap=old.normalMap;mt.normalScale.copy(old.normalScale);o.material=mt});
   g.add(m);g.rotation.y=c=='w'?-Math.PI/2:Math.PI/2;cache['n'+c]=g;
  }
  draw();
@@ -431,7 +464,7 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=13"></script>
+ <script src="pieces.js?v=14"></script>
  <script src="decor.js?v=5"></script>
 <script src="fight.js?v=16"></script>
 <script src="lobby.js?v=5"></script>
