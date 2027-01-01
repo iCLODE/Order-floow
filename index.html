@@ -75,6 +75,21 @@ const porph=(()=>{
  };
  return skin(M('#5c1219',.24,.12));
 })();
+/* الفريق الثاني: رمادي، والأسود على الحواف البارزة */
+(()=>{
+ const ink=col('#08080a');
+ const skin=m=>{
+  m.onBeforeCompile=s=>{
+   s.uniforms.inkColor={value:ink};
+   s.vertexShader='attribute float gilt;varying float vInk;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvInk=gilt;');
+   s.fragmentShader='uniform vec3 inkColor;varying float vInk;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,inkColor,smoothstep(.35,.65,vInk));');
+  };
+  m.clone=function(){return skin(T.MeshStandardMaterial.prototype.clone.call(this))};
+  return m;
+ };
+ skin(silver);
+})();
+const onyx=M('#0b0b0d',.25,.4);
 /* يحدد الحواف البارزة: أعلى 16% من الرؤوس تحدباً */
 function gild(geo){
  if(geo.attributes.gilt)return;
@@ -140,8 +155,8 @@ const h=new T.Shape();h.moveTo(-.24,0);h.bezierCurveTo(-.36,.25,-.36,.62,-.12,.8
 const HG=new T.ExtrudeGeometry(h,{depth:.14,bevelThickness:.11,bevelSize:.05,bevelSegments:8,curveSegments:24});HG.translate(0,0,-.07);
 const ball=new T.SphereGeometry(1,20,14),gem=new T.OctahedronGeometry(1,1),ringG={};
 function build(t,c){
- const g=new T.Group(),m=c=='w'?porph:silver,jewel=c=='w'?ruby:sapph;add(GEO[t],m,0,0,0,g);
- const ring=(r,y,tube=.022)=>add(ringG[r+'_'+tube]=ringG[r+'_'+tube]||new T.TorusGeometry(r,tube,8,48),gold,0,y,0,g).rotation.x=Math.PI/2;
+ const g=new T.Group(),m=c=='w'?porph:silver,jewel=c=='w'?ruby:onyx;add(GEO[t],m,0,0,0,g);
+ const ring=(r,y,tube=.022)=>add(ringG[r+'_'+tube]=ringG[r+'_'+tube]||new T.TorusGeometry(r,tube,8,48),c=='w'?gold:onyx,0,y,0,g).rotation.x=Math.PI/2;
  const orb=(r,x,y,z,mat,geo=ball,p=g)=>add(geo,mat,x,y,z,p).scale.setScalar(r);
  const crown=(n,r,y,s,mat)=>{for(let i=0;i<n;i++){const a=i*2*Math.PI/n;orb(s,Math.sin(a)*r,y,Math.cos(a)*r,mat,gem)}};
  ring(.41,.065);ring(.375,.185);crown(10,.4,.125,.035,jewel);
@@ -473,7 +488,7 @@ new T.GLTFLoader().load('knight.glb',f=>{
   m.scale.multiplyScalar(Math.min(2.1/s.y,1.1/Math.max(s.x,s.z)));
   const b=new T.Box3().setFromObject(m),p=b.getCenter(new T.Vector3());
   m.position.x-=p.x;m.position.z-=p.z;m.position.y-=b.min.y;
-  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const old=o.material,mt=(c=='w'?porph:silver).clone();if(c=='w')gild(o.geometry);else mt.metalness=silver.metalness;mt.normalMap=old.normalMap;mt.normalScale.copy(old.normalScale);o.material=mt});
+  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const old=o.material,mt=(c=='w'?porph:silver).clone();gild(o.geometry);if(c!='w')mt.metalness=silver.metalness;mt.normalMap=old.normalMap;mt.normalScale.copy(old.normalScale);o.material=mt});
   g.add(m);g.rotation.y=c=='w'?-Math.PI/2:Math.PI/2;cache['n'+c]=g;
  }
  draw();
@@ -484,8 +499,8 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=18"></script>
- <script src="decor.js?v=8"></script>
+ <script src="pieces.js?v=19"></script>
+ <script src="decor.js?v=9"></script>
 <script src="fight.js?v=19"></script>
 <script src="lobby.js?v=9"></script>
 <script src="players.js?v=4"></script>
