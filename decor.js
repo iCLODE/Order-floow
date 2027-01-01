@@ -50,6 +50,18 @@ load('board',m=>{
  const surface=(hit?hit.point.y:box.max.y)-box.min.y;
  const k=1/.0624,ky=(.012-TOP)/surface; /* كل مربع = وحدة واحدة */
  m.scale.set(k,ky,k);m.position.y=TOP-box.min.y*ky;
+ /* ترقيم مطبوع على حافة الرقعة نفسها: a-h و 1-8 */
+ m.updateMatrixWorld(true);
+ const down=new T.Raycaster(),labels=[];
+ const label=(text,x,z)=>{
+  const map=tex(128,128,g=>{g.font='bold 84px Georgia,serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#e6c47a';g.fillText(text,64,68)});
+  down.set(new T.Vector3(x,2,z),new T.Vector3(0,-1,0));const h=down.intersectObject(m,true)[0];
+  const q=new T.Mesh(new T.PlaneGeometry(.46,.46),new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.4,metalness:.4,emissive:col('#3a2c10')}));
+  q.rotation.x=-Math.PI/2;q.position.set(x,(h?h.point.y:.012)+.006,z);q.raycast=()=>{};sc.add(q);labels.push(q);
+ };
+ for(let i=0;i<8;i++)for(const side of[-4.35,4.35]){label('abcdefgh'[i],i-3.5,side);label(String(8-i),side,i-3.5)}
+ /* تنقلب الكتابة مع دور اللاعب حتى تبقى مقروءة */
+ let flip=0;(function turnLabels(){requestAnimationFrame(turnLabels);const a=Math.cos(th)<0?Math.PI:0;if(a!==flip){flip=a;labels.forEach(q=>q.rotation.z=a);dirty=true}})();
  m.traverse(o=>{if(o.isMesh){o.raycast=()=>{};o.material.map.anisotropy=8;o.material.color.copy(col("#b8b8b8"));
   /* سطح غير لامع حتى لا يغطي السطوع المربعات */
   Object.assign(o.material,{roughness:.85,metalness:0,roughnessMap:null,metalnessMap:null,envMapIntensity:.25,clearcoat:0});o.material.needsUpdate=true}});
@@ -65,14 +77,6 @@ draw=anm=>{drawPieces(anm);for(const g of pieces.children)if(g.scale.x<.7){g.pos
 /* ذكر صاحب المجسم كما تشترط الرخصة */
 const credit=document.createElement('div');credit.style.cssText='font-size:10px;opacity:.7;margin-top:6px';
 credit.textContent='Chessboard: "A Beautiful Game" © ASWF, Ed Mackey (CC BY 4.0)';credit.dir='ltr';$('menu').appendChild(credit);
-
-/* ترقيم خارج المربعات: a-h و 1-8، ويبقى مقروءاً مهما دار المنظر */
-const label=(text,x,z)=>{
- const map=tex(64,64,g=>{g.font='bold 46px Tahoma,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='#14100c';g.strokeText(text,32,34);g.fillStyle='#f3d58f';g.fillText(text,32,34)});
- const s=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,toneMapped:false}));s.position.set(x,.05,z);s.scale.set(.5,.5,1);s.raycast=()=>{};sc.add(s);
-};
-for(let i=0;i<8;i++)for(const side of[-4.38,4.38]){label('abcdefgh'[i],i-3.5,side);label(String(8-i),side,i-3.5)}
-dirty=true;
 
 /* أدوات الكتابة في الطرف القريب، أمام أغراضك القديمة */
 load('stationery',m=>{

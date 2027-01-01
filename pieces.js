@@ -2,7 +2,7 @@
 /* تقليل لمعان الرقعة حتى لا يظهر ضوء يشبه المصباح عند تدوير المنظر */
 sqL.roughness=sqD.roughness=.6;walnut.roughness=.6;dirty=true;
 /* لون الفريق الثاني: أبيض مائل للرمادي. للأغمق جرّب #b9bcc2 وللأفتح #e8e9ec */
-silver.color.copy(col('#d6d8dc'));silver.roughness=.35;silver.metalness=.3;
+silver.color.copy(col('#b2b5bb'));silver.roughness=.35;silver.metalness=.3;
 if(cache.nb)cache.nb.traverse(o=>{if(o.isMesh){o.material.color.copy(silver.color);o.material.roughness=.35;o.material.metalness=.3}});
 /* بلا ظلال */
 sun.castShadow=false;
