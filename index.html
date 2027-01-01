@@ -82,7 +82,7 @@ const porph=(()=>{
   m.onBeforeCompile=s=>{
    s.uniforms.inkColor={value:ink};
    s.vertexShader='attribute float gilt;varying float vInk;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvInk=gilt;');
-   s.fragmentShader='uniform vec3 inkColor;varying float vInk;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,inkColor,vInk*.45);');
+   s.fragmentShader='uniform vec3 inkColor;varying float vInk;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,inkColor,vInk*.38);');
   };
   m.clone=function(){return skin(T.MeshStandardMaterial.prototype.clone.call(this))};
   return m;
@@ -201,9 +201,9 @@ function showTurn(){
 }
 function mark(){
  dirty=true;marks.clear();
- const disc=(sq,c,r,o)=>{const[x,z]=pos(sq);add(new T.CircleGeometry(r,32),new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}),x,.02,z,marks).rotation.x=-Math.PI/2};
+ const disc=(sq,c,r,o,square)=>{const[x,z]=pos(sq);add(square?new T.PlaneGeometry(.94,.94):new T.CircleGeometry(r,32),new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}),x,.02,z,marks).rotation.x=-Math.PI/2};
  const l=free?free.last:game.history({verbose:true}).pop();if(l){disc(l.from,0xd8ae5e,.48,.3);disc(l.to,0xd8ae5e,.48,.5)}
- if(sel){disc(sel,0x35c46a,.48,.6);if(!free)for(const m of game.moves({square:sel,verbose:true}))disc(m.to,m.captured?0xe0352b:0x35c46a,m.captured?.47:.17,.7)}
+ if(sel){disc(sel,0x35c46a,.48,.6);if(!free)for(const m of game.moves({square:sel,verbose:true}))disc(m.to,m.captured?0xe0352b:0x35c46a,m.captured?.47:.17,.7,!!m.captured)}
 }
 
 /* لعبة الهاتف الواحد المحفوظة */
@@ -499,7 +499,7 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=21"></script>
+ <script src="pieces.js?v=22"></script>
  <script src="decor.js?v=9"></script>
 <script src="fight.js?v=19"></script>
 <script src="lobby.js?v=9"></script>
