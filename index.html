@@ -435,6 +435,8 @@ cv.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.client
  if(moved){th-=dx*.007;ph=clamp(ph-dy*.005,.05,1.1)}p.x=e.clientX;p.y=e.clientY};
 cv.onpointerup=e=>{if(!pts.delete(e.pointerId)||pts.size||moved)return;ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const hit=ray.intersectObjects(sc.children,true).find(i=>i.object.userData.sq);if(hit)tap(hit.object.userData.sq)};
 cv.onpointercancel=e=>pts.delete(e.pointerId);
+/* في الحاسوب: عجلة الفأرة للتقريب والإبعاد */
+cv.addEventListener('wheel',e=>{e.preventDefault();zm=clamp(zm*Math.exp(-e.deltaY*(e.deltaMode?.04:.0012)),.7,3.5);if(zm<=1.02)tx=tz=0;dirty=true},{passive:false});
 $('bMenu').onclick=()=>{const m=$('menu');m.style.display=m.style.display=='none'?'block':'none'};
 $('menu').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')$('menu').style.display='none'});
 $('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=side()=='b'?Math.PI:0;dirty=true};
