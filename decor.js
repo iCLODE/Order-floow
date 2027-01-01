@@ -79,7 +79,7 @@ const credit=document.createElement('div');credit.style.cssText='font-size:10px;
 credit.textContent='Chessboard: "A Beautiful Game" © ASWF, Ed Mackey (CC BY 4.0)';credit.dir='ltr';$('menu').appendChild(credit);
 
 /* أدوات الكتابة في الطرف القريب، أمام أغراضك القديمة */
-load('stationery',m=>{
+if(!LITE)load('stationery',m=>{
  const put=(n,x,z,turn,s=18)=>{const o=m.getObjectByName('stationery_supplies_'+n);if(o)place(o,low,{s,x,z:z-.6,turn})};
  put('pen_fancy',.3,10,.18);
  put('pen_blue',.5,10.6,.05);

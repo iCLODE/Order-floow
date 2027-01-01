@@ -15,7 +15,7 @@ gold.color.copy(col('#bf8d35'));gold.roughness=.3;
 const drawBase=draw;
 /* ميلان الحصان بالدرجات حتى يظهر جانبه. 0 = متجه للأمام */
 const KNIGHT_TURN=35;
-draw=anm=>{if(!LITE)for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].rotation.y=(c=='w'?-1:1)*Math.PI/2+KNIGHT_TURN*Math.PI/180;for(const c of ['w','b'])if(!LITE&&cache['n'+c])cache['n'+c].traverse(o=>{if(o.isMesh&&o.material.side!=T.DoubleSide){o.material.side=T.DoubleSide;o.material.needsUpdate=true}});drawBase(anm)};
+draw=anm=>{for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].rotation.y=(c=='w'?-1:1)*Math.PI/2+KNIGHT_TURN*Math.PI/180;for(const c of ['w','b'])if(cache['n'+c])cache['n'+c].traverse(o=>{if(o.isMesh&&o.material.side!=T.DoubleSide){o.material.side=T.DoubleSide;o.material.needsUpdate=true}});drawBase(anm)};
 draw();
 for(const [t,height] of LITE?[]:[['p',1.45],['b',1.95],['q',2],['k',2.3]]){
  new T.GLTFLoader().load({p:'soldier.glb?v=3',b:'bishop.glb',q:'queen.glb',k:'king.glb'}[t],f=>{
@@ -88,4 +88,14 @@ if(!LITE&&GFX=='auto'){
   requestAnimationFrame(watch);
  };
  setTimeout(()=>requestAnimationFrame(watch),10000);
+}
+
+/* الوضع الخفيف: ظل ناعم مرسوم تحت كل قطعة (أخف بكثير من الظلال الحقيقية) */
+if(LITE){
+ const map=tex(128,128,g=>{const r=g.createRadialGradient(64,64,20,64,64,64);r.addColorStop(0,'rgba(0,0,0,.75)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,128,128)});
+ const geo=new T.PlaneGeometry(1.15,1.15),mat=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+ const plain=draw;
+ draw=anm=>{plain(anm);for(const g of pieces.children){if(g.userData.blob)continue;
+  const m=new T.Mesh(geo,mat);m.rotation.x=-Math.PI/2;m.position.y=.02;m.raycast=()=>{};g.add(m);g.userData.blob=true}dirty=true};
+ draw();
 }
