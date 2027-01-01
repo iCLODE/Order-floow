@@ -176,8 +176,13 @@ function draw(anm){
  /* القطع الساقطة */
  const n={w:0,b:0};for(const{t,c}of free?free.x:hist.filter(m=>m.captured).map(m=>({t:m.captured,c:m.color=='w'?'b':'w'}))){const i=n[c]++,g=piece(t,c);g.scale.setScalar(.62);g.position.set(-3.6+(i%8)*1.03,0,(c=='w'?1:-1)*(5.1+(i>7?.8:0)));pieces.add(g)}
  mark();
- const who=c=>c=='w'?'الذهبي':'الفضي';
- $('st').textContent=free?(getResult()?'أُكل الملك! فاز '+who(getResult()):'حركة حرة'):game.in_checkmate()?'كش مات! فاز '+who(game.turn()=='w'?'b':'w'):game.game_over()?'تعادل':(mode!='l'&&role==game.turn()?'دورك':'دور '+who(game.turn()))+(game.in_check()?' – كش ملك':'')+(castle?' (تبييت: حركة قانونية للملك والقلعة)':'');
+ showTurn();
+}
+/* سطر الدور والنتيجة بأسماء اللاعبين */
+function showTurn(){
+ const last=free?free.last:game.history({verbose:true}).pop(),castle=last&&/[kq]/.test(last.flags);
+ const who=c=>(window.playerName&&playerName(c))||(c=='w'?'الذهبي':'الفضي');
+ $('st').textContent=free?(getResult()?'أُكل الملك! فاز '+who(getResult()):'حركة حرة'):game.in_checkmate()?'كش مات! فاز '+who(game.turn()=='w'?'b':'w'):game.game_over()?'تعادل':'دور '+who(game.turn())+(game.in_check()?' – كش ملك':'')+(castle?' (تبييت: حركة قانونية للملك والقلعة)':'');
 }
 function mark(){
  dirty=true;marks.clear();
@@ -469,7 +474,7 @@ loop();
  <script src="decor.js?v=6"></script>
 <script src="fight.js?v=19"></script>
 <script src="lobby.js?v=7"></script>
-<script src="players.js?v=2"></script>
+<script src="players.js?v=3"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}

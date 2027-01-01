@@ -6,7 +6,7 @@ $('bot').appendChild(who);
 $('bMenu').parentNode.style.display='none';$('menu').appendChild($('bView'));
 let all=null,sent='',local2='';
 const clean=n=>String(n||'').slice(0,20);
-$('bLocal').onclick=()=>{local();local2='';ask('اسم خصمك','من يلعب معك على هذا الهاتف؟',[['متابعة',v=>{local2=clean(v).trim();if(!local2)$('bLocal').onclick()}]],'')};
+$('bLocal').onclick=()=>{local();local2='';ask('اسم خصمك','من يلعب معك على هذا الهاتف؟',[['متابعة',v=>{local2=clean(v).trim();if(!local2)$('bLocal').onclick();else showTurn()}]],'')};
 let db=null,me=null,watched='';
 if(window.firebase&&DB_URL){
  if(!database){firebase.initializeApp({databaseURL:DB_URL});database=firebase.database()}
@@ -33,13 +33,24 @@ function opponent(){
  const name=(seat&&seat.name)||r.opp;
  return name?clean(name)+' (غير متصل)':'بانتظار الخصم…';
 }
+/* اسم صاحب كل لون. إن لم يُعرف يبقى اسم اللون */
+window.playerName=c=>{
+ if(mode=='a')return c=='w'?myName():'الكمبيوتر';
+ if(mode=='l')return c=='w'?myName():local2;
+ if(role==c)return myName();
+ const r=rooms[room]||{};
+ const live=Object.entries(all||{}).find(([id,p])=>id!=uid&&p.room==room&&p.role==c);
+ if(live)return clean(live[1].name);
+ const seat=c=='b'&&r.host&&Object.values(r.members||{}).find(m=>m.role=='b');
+ return (seat&&clean(seat.name))||(c!=side()?r.opp:'')||'';
+};
 function show(){
  who.textContent='';
  for(const t of['👤 الخصم: '+opponent(),'🌐 المتصلون بالموقع: '+(all?Object.keys(all).length:'—')]){const d=document.createElement('div');d.textContent=t;who.appendChild(d)}
 }
 setInterval(()=>{
  if(me&&myName()){const v={name:myName(),room:room||'',role:room?role:''},k=JSON.stringify(v);if(k!=sent){sent=k;me.set(v).catch(()=>{sent=''})}}
- times();show();
+ times();show();showTurn();
 },1500);
 show();
 /* هاتف واحد: بعد كل حركة يدور المنظر إلى صاحب الدور */
