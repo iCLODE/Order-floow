@@ -468,5 +468,37 @@ loop();
  <script src="decor.js?v=5"></script>
 <script src="fight.js?v=18"></script>
 <script src="lobby.js?v=5"></script>
+<style>
+/* شكل الأشرطة */
+.bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}
+.bar button{background:rgba(20,18,10,.55);border-color:#8c7640;border-radius:12px;min-height:44px}
+#top{display:grid;grid-template-columns:auto 1fr auto auto;grid-template-rows:auto auto;column-gap:6px;align-items:center;direction:ltr}
+#top>*{direction:rtl;min-width:0}
+#top .row{grid-column:1;grid-row:1/3;margin:0}
+#bCh{white-space:nowrap;padding:8px 10px}
+#st{grid-column:2;grid-row:1;color:#e8bd68;font-size:16px}
+#st::before{content:'◉ '}
+#net{grid-column:2;grid-row:2;color:#d9cfb6;font-size:11px}
+#clock{grid-column:3;grid-row:1/3;border:1px solid #8c7640;border-radius:999px;padding:7px 9px;color:#e8bd68;font:700 12px Tahoma;white-space:nowrap;direction:ltr}
+#bGear{grid-column:4;grid-row:1/3;width:44px;padding:0;font-size:22px;color:#f5ead2}
+#bot .row{gap:12px}
+</style>
+<script>
+/* مؤقت مدة المباراة وزر الإعدادات */
+(()=>{
+ const clock=document.createElement('div'),gear=document.createElement('button');
+ clock.id='clock';gear.id='bGear';gear.textContent='⚙︎';gear.setAttribute('aria-label','الإعدادات');
+ $('top').append(clock,gear);gear.onclick=()=>$('bMenu').click();
+ let key,secs=0,last=Date.now();
+ const tick=()=>{
+  const now=Date.now(),k=mode+room,started=game.history().length||(free&&free.last);
+  if(k!==key||!started){key=k;secs=0}
+  else if(!result&&!game.game_over())secs+=(now-last)/1000;
+  last=now;
+  const s=Math.floor(secs);clock.textContent='⏱ '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+ };
+ tick();setInterval(tick,1000);
+})();
+</script>
 </body>
 </html>
