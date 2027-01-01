@@ -2,13 +2,13 @@
 (()=>{
 if(!window.firebase)return;
 if(!database){firebase.initializeApp({databaseURL:DB_URL});database=firebase.database()}
-const lobby=database.ref('chess/lobby'),DAY=864e5,seen=new Set();
+const lobby=database.ref('chess/lobby'),seen=new Set();
 let all={};
 const btn=document.createElement('button'),row=document.createElement('div');
 row.className='row';btn.id='bCh';row.appendChild(btn);$('top').appendChild(row);
 const busy=()=>$('modal').style.display&&$('modal').style.display!='none';
 const fail=()=>say('تعذّرت العملية. راجع الإنترنت أو قواعد Firebase.');
-const fresh_=c=>c&&c.code&&Date.now()-c.t<DAY;
+const fresh_=c=>c&&c.code;
 const open_=()=>Object.entries(all).filter(([id,c])=>id!=uid&&fresh_(c)&&!c.by);
 const name_=c=>String(c.name||'لاعب').slice(0,20);
 /* قبول التحدي يكفي: القابل يُسجَّل لاعباً فضياً فوراً ولو كان صاحب الغرفة غير متصل */

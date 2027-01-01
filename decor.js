@@ -66,6 +66,14 @@ draw=anm=>{drawPieces(anm);for(const g of pieces.children)if(g.scale.x<.7){g.pos
 const credit=document.createElement('div');credit.style.cssText='font-size:10px;opacity:.7;margin-top:6px';
 credit.textContent='Chessboard: "A Beautiful Game" © ASWF, Ed Mackey (CC BY 4.0)';credit.dir='ltr';$('menu').appendChild(credit);
 
+/* ترقيم خارج المربعات: a-h و 1-8، ويبقى مقروءاً مهما دار المنظر */
+const label=(text,x,z)=>{
+ const map=tex(64,64,g=>{g.font='bold 46px Tahoma,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='#14100c';g.strokeText(text,32,34);g.fillStyle='#f3d58f';g.fillText(text,32,34)});
+ const s=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,toneMapped:false}));s.position.set(x,.05,z);s.scale.set(.5,.5,1);s.raycast=()=>{};sc.add(s);
+};
+for(let i=0;i<8;i++)for(const side of[-4.38,4.38]){label('abcdefgh'[i],i-3.5,side);label(String(8-i),side,i-3.5)}
+dirty=true;
+
 /* أدوات الكتابة في الطرف القريب، أمام أغراضك القديمة */
 load('stationery',m=>{
  const put=(n,x,z,turn,s=18)=>{const o=m.getObjectByName('stationery_supplies_'+n);if(o)place(o,low,{s,x,z:z-.6,turn})};
