@@ -50,7 +50,7 @@ const rooms=store('rooms')||{},saveRooms=()=>store('rooms',rooms);
 const ROLE={w:'الذهبي (صاحب الغرفة)',b:'الفضي',hw:'مساعد الذهبي',hb:'مساعد الفضي'};
 
 /* المشهد */
-const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=true;ren.shadowMap.autoUpdate=false;ren.shadowMap.type=T.PCFSoftShadowMap;
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=false;ren.shadowMap.autoUpdate=false;ren.shadowMap.type=T.PCFSoftShadowMap;
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;document.body.appendChild(ren.domElement);
 const sc=new T.Scene(),col=c=>new T.Color(c).convertSRGBToLinear();sc.background=col(0x070606);
 const cam=new T.PerspectiveCamera(36,1,.5,200);
