@@ -307,7 +307,7 @@ const loaded=t=>{const c=cache[t+'w'].children[0];return !!c&&!c.isMesh}; /* Ø§Ù
 const show=()=>{ren.domElement.style.animation='none';ren.domElement.style.visibility='visible';dirty=true};
 const began=Date.now();
 (function wait(){
- if(['p','n','b','q','k'].every(t=>cache[t+'w']&&loaded(t))||Date.now()-began>60000)setTimeout(show,200);
+ if(window.boardReady&&['p','n','b','q','k'].every(t=>cache[t+'w']&&loaded(t))||Date.now()-began>60000)setTimeout(show,200);
  else setTimeout(wait,150);
 })();
 })();

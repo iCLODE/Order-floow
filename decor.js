@@ -74,6 +74,9 @@ function round(board,half){
  const disc=new T.Mesh(new T.CylinderGeometry(R,R,-TOP-.004,96),side);disc.position.y=(TOP-.004)/2;disc.userData.table=true;disc.raycast=()=>{};sc.add(disc);
 }
 load('board',m=>{
+ /* تظهر اللعبة بعد وصول الرقعة، فلا يُرى شيء قبلها */
+ window.boardReady=true;
+ if(LITE){ren.domElement.style.animation='none';ren.domElement.style.visibility='visible'}
  m.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(m);
  /* ارتفاع سطح اللعب داخل المجسم */

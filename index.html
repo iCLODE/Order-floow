@@ -71,7 +71,6 @@ const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devic
 ren.domElement.addEventListener('webglcontextlost',()=>{if(!LITE){try{localStorage.setItem('gfx','lite')}catch(e){return}location.reload()}});
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;document.body.appendChild(ren.domElement);
 /* الرقعة مخفية في CSS حتى يحمّل fight.js الشخصيات، والوضع الخفيف لا يحمّله فنظهرها فوراً */
-if(LITE){ren.domElement.style.animation='none';ren.domElement.style.visibility='visible'}
 const sc=new T.Scene(),col=c=>new T.Color(c).convertSRGBToLinear();sc.background=col(0x070606);
 const cam=new T.PerspectiveCamera(36,1,.5,200);
 function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
@@ -138,28 +137,8 @@ const bx=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
 function wood(base,vein,rx=1,ry=1){const t=tex(256,256,g=>{g.fillStyle=base;g.fillRect(0,0,256,256);g.strokeStyle=vein;for(let i=0;i<90;i++){g.globalAlpha=Math.random()*.4;g.lineWidth=.5+Math.random()*3;const y=Math.random()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+12,170,y-12,256,y+3);g.stroke()}});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
 const W=(map,r=.35)=>new T.MeshStandardMaterial({map,roughness:r}),P=(c,r=.8)=>M(c,r,0),glow=c=>new T.MeshBasicMaterial({color:col(c)});
 const walnut=W(wood('#4a2a17','#1c0d06'),.3);
-bx(9.3,.34,9.3,walnut,0,-.23,0);bx(8.4,.05,8.4,gold,0,-.055,0);bx(8.3,.06,8.3,walnut,0,-.04,0);
-for(let r=0;r<8;r++)for(let f=0;f<8;f++)bx(1,.07,1,(r+f)%2?sqD:sqL,f-3.5,-.025,r-3.5).userData.sq='abcdefgh'[f]+(8-r);
-for(const z of[-5.65,5.65]){bx(8.6,.36,1.9,walnut,0,-.22,z);bx(8.3,.04,1.65,P('#1f3b2c'),0,-.025,z)}
-/* سطح الطاولة يملأ الشاشة وعليه أغراض */
-const slate=tex(512,512,g=>{g.fillStyle='#55504c';g.fillRect(0,0,512,512);for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?'#000':'#fff';g.globalAlpha=Math.random()*.07;const r=Math.random()*4;g.fillRect(Math.random()*512,Math.random()*512,r,r)}});
-slate.wrapS=slate.wrapT=T.RepeatWrapping;slate.repeat.set(5,5);
-add(new T.PlaneGeometry(90,90),W(slate,.75),0,-.41,0).rotation.x=-Math.PI/2;
-const C=(a,b,h,m,x,y,z)=>add(new T.CylinderGeometry(a,b,h,32),m,x,y,z);
-const card=(w,h,x,z,a,draw)=>{const m=add(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:tex(256,Math.round(256*h/w),draw),roughness:.8}),x,-.39,z);m.rotation.set(-Math.PI/2,0,a)};
-const paper=g=>{const{width:w,height:h}=g.canvas||{width:256,height:256};g.fillStyle='#e8dfc9';g.fillRect(0,0,w,h);g.fillStyle='#5a4a3a';for(let y=24;y<h-12;y+=18)g.fillRect(20,y,w*.4+Math.random()*w*.4,5)};
-card(2,2.8,-6.4,1.5,.3,paper);card(2.6,1.4,2.6,8.3,-.2,paper);card(1.3,1.3,6.3,3,.5,paper);
-/* ساعة شطرنج */
-const face=tex(256,128,g=>{g.fillStyle='#14100e';g.fillRect(0,0,256,128);for(const x of[68,188]){g.fillStyle='#e6dabb';g.beginPath();g.arc(x,64,50,0,7);g.fill();g.fillStyle='#222';for(let i=0;i<12;i++)g.fillRect(x+Math.sin(i*.524)*40-2,64-Math.cos(i*.524)*40-2,4,4);g.strokeStyle='#111';g.lineWidth=5;g.beginPath();g.moveTo(x,28);g.lineTo(x,64);g.lineTo(x+24,76);g.stroke()}});
-bx(3.6,1.1,1.3,walnut,2.9,.14,-8.1);add(new T.PlaneGeometry(3.3,1),new T.MeshStandardMaterial({map:face,roughness:.2}),2.9,.14,-7.44);
-for(const x of[2,3.8])C(.22,.22,.24,gold,x,.8,-8.1);
-/* دفتر وأقلام */
-bx(2.6,.2,3.4,M('#8a1c28',.55,0),-3,-.3,-9).rotation.y=.25;bx(1.6,.02,.5,gold,-3,-.19,-9.6).rotation.y=.25;
-C(.07,.07,3.4,M('#b07a2a',.4,0),-2.4,-.34,8).rotation.z=Math.PI/2;
-/* كاميرا وعلب أفلام */
-const leather=M('#3a1d12',.6,0);bx(2.8,.7,1.8,leather,-2.6,-.06,9.2).rotation.y=.2;C(.62,.66,.4,silver,-2.6,.48,9.2);C(.4,.4,.44,M('#0b0d12',.05,.6),-2.6,.5,9.2);
-for(const[x,z,c]of[[-6.2,-4.6,'#c9a22c'],[6.3,-4.8,'#2f6b3a']]){C(.5,.5,1.3,M(c,.4,0),x,.25,z);C(.53,.53,.16,silver,x,.96,z)}
-C(.75,.65,1.2,M('#e8e2d6',.3,0),6.5,.2,-1);C(.65,.65,.05,M('#2a1408',.15,0),6.5,.8,-1);
+/* مربعات غير مرئية لالتقاط اللمس فقط؛ الرقعة والطاولة تأتيان من decor.js */
+for(let r=0;r<8;r++)for(let f=0;f<8;f++){const q=bx(1,.07,1,(r+f)%2?sqD:sqL,f-3.5,-.025,r-3.5);q.userData.sq='abcdefgh'[f]+(8-r);q.visible=false}
 sc.add(new T.HemisphereLight(0xfff1dc,0x6a5040,.65));
 const sun=new T.DirectionalLight(0xffe4bc,1.3);sun.position.set(5,12,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0004;Object.assign(sun.shadow.camera,{left:-11,right:11,top:11,bottom:-11});sc.add(sun);
 const head=new T.DirectionalLight(0xfff4e0,.25);sc.add(head);
@@ -546,7 +525,7 @@ const quality=v=>{if(low===v)return;low=v;ren.setPixelRatio(v?(LITE?1.25:.8):Mat
 cv.addEventListener('pointermove',()=>{if(pts.size&&moved)quality(true)});
 for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>{if(!pts.size)quality(false)});
 freePref=false;$('bFree').style.display='none';
-if(!LITE)new T.GLTFLoader().load('knight.glb',f=>{
+if(!LITE)new T.GLTFLoader().load('knight.glb?v=medal',f=>{
  for(const c of['w','b']){
   const m=f.scene.clone(),g=new T.Group();
   const s=new T.Box3().setFromObject(m).getSize(new T.Vector3());
@@ -565,8 +544,8 @@ if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
  <script src="pieces.js?v=lite10"></script>
- <script src="decor.js?v=16"></script>
-<script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
+ <script src="decor.js?v=17"></script>
+<script>if(!LITE)document.write('<script src="fight.js?v=21"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
 <script src="players.js?v=gfx5"></script>
 <style>
