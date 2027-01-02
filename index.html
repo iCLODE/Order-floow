@@ -200,7 +200,7 @@ function bake(g){
  return out;
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
-const CROWD=LITE?.8:.64;
+const CROWD=LITE?.8:1;
 const piece=(t,c)=>{const g=(cache[t+c]=cache[t+c]||bake(build(t,c))).clone();g.scale.setScalar(CROWD);return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
