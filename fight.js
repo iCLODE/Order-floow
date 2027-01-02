@@ -136,7 +136,7 @@ function split(hero,type){
    const m=new T.Mesh(g,o.material.clone());m.frustumCulled=false;
    m.userData.legs={type,ids,rel,p:p0,n:n0};body.add(m);
   });
-  return{body,base:new T.Group(),cut:0};
+  body.scale.copy(hero.scale);return{body,base:new T.Group(),cut:0};
  }
  hero.traverse(o=>{if(!o.isMesh)return;
   const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone(),rel=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld);
@@ -171,7 +171,8 @@ function split(hero,type){
    const mesh=new T.Mesh(x,mat);mesh.userData.rig=rig;group.add(mesh);
   }
  }
- return{body,base,cut};
+ body.scale.copy(hero.scale);base.scale.copy(hero.scale); /* بحجم القطعة نفسها */
+ return{body,base,cut:cut*hero.scale.y};
 }
 
 /* مشي الجندي والملك؛ وعند الأكل يضرب ويحطم خصمه */
