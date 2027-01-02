@@ -52,7 +52,11 @@ const gfxIcon=document.createElement('button');
 const art=LITE?'<path d="M20 4C11 4 6 9 6 16v2l-2 3M6 18c7 0 12-4 14-14M9 14h7"/>':'<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>';
 gfxIcon.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+art+'</svg>';
 gfxIcon.setAttribute('aria-label',LITE?'رسوم خفيفة: اضغط للقوية':'رسوم قوية: اضغط للخفيفة');
-gfxIcon.style.cssText='flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:30px;margin:0;padding:0;pointer-events:auto';
+gfxIcon.style.cssText='flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:22px;min-height:0;margin:0;padding:0;border-radius:7px;pointer-events:auto';
+/* شريط رقيق حتى لا يحجب الرؤية (مع الإبقاء على مساحة أزرار الهاتف) */
+$('bot').style.setProperty('padding','3px 8px calc(3px + env(safe-area-inset-bottom,0px))','important');
+$('bot').style.setProperty('min-height','0','important');
+who.style.padding='0';
 gfxIcon.onclick=e=>{e.stopPropagation();setGfx(LITE?'full':'lite')};
 let shown='';
 function show(){

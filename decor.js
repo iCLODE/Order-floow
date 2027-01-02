@@ -53,9 +53,11 @@ function round(board,half){
    s.vertexShader='varying vec2 vRound;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvRound=(modelMatrix*vec4(transformed,1.)).xz;');
    s.fragmentShader='varying vec2 vRound;\n'+s.fragmentShader.replace('void main() {','void main() {\nif(length(vRound)>'+R.toFixed(3)+')discard;');
   };});
- const map=tex(512,512,g=>{g.fillStyle='#2f3a34';g.fillRect(0,0,512,512);g.strokeStyle='rgba(190,205,195,.13)';
+ /* ألوان ثابتة لا تتأثر بالإضاءة، مطابقة لرخام الإطار حتى لا تظهر هالة خضراء فاتحة */
+ const marble=base=>tex(512,512,g=>{g.fillStyle=base;g.fillRect(0,0,512,512);g.strokeStyle='rgba(150,165,155,.09)';
   for(let i=0;i<90;i++){let x=Math.random()*512,y=Math.random()*512;g.lineWidth=.5+Math.random()*2;g.beginPath();g.moveTo(x,y);for(let j=0;j<5;j++){x+=Math.random()*60-20;y+=Math.random()*40-20;g.lineTo(x,y)}g.stroke()}});
- const side=new T.MeshStandardMaterial({map,roughness:.35});
+ const flat=base=>new T.MeshBasicMaterial({map:marble(base),toneMapped:false});
+ const edge=flat('#1d221d'),side=[edge,flat('#30362f'),edge];
  const disc=new T.Mesh(new T.CylinderGeometry(R,R,-TOP-.004,96),side);disc.position.y=(TOP-.004)/2;disc.userData.table=true;disc.raycast=()=>{};sc.add(disc);
 }
 load('board',m=>{
