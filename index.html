@@ -200,7 +200,7 @@ function bake(g){
  return out;
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
-const CROWD=.907; /* المقاسات نفسها في الوضعين */
+const CROWD=.825; /* المقاسات نفسها في الوضعين */
 const piece=(t,c)=>{const g=(cache[t+c]=cache[t+c]||bake(build(t,c))).clone();g.scale.setScalar(CROWD);return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
@@ -494,7 +494,7 @@ $('menu').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')$('menu').s
 $('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=side()=='b'?Math.PI:0;dirty=true};
 function loop(){
  requestAnimationFrame(loop);
- const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*.926; /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
+ const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*.842; /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
  if(anim){anim.t=Math.min(1,anim.t+.05);const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
@@ -525,10 +525,10 @@ if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
  <script src="pieces.js?v=lite6"></script>
- <script src="decor.js?v=12"></script>
+ <script src="decor.js?v=13"></script>
 <script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
-<script src="players.js?v=gfx2"></script>
+<script src="players.js?v=gfx3"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}

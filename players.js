@@ -50,17 +50,16 @@ window.playerName=c=>{
 const gfxIcon=document.createElement('button');
 /* أيقونة مرسومة: نجمة للرسوم القوية وريشة للخفيفة، في سطر مستقل حتى لا تزاحم الكتابة */
 const art=LITE?'<path d="M20 4C11 4 6 9 6 16v2l-2 3M6 18c7 0 12-4 14-14M9 14h7"/>':'<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>';
-gfxIcon.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+art+'</svg><span>'+(LITE?'رسوم خفيفة':'رسوم قوية')+'</span>';
+gfxIcon.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+art+'</svg>';
 gfxIcon.setAttribute('aria-label',LITE?'رسوم خفيفة: اضغط للقوية':'رسوم قوية: اضغط للخفيفة');
-gfxIcon.style.cssText='display:flex;align-items:center;justify-content:center;gap:6px;margin:4px auto 0;padding:5px 14px;font:700 12px Tahoma;pointer-events:auto';
+gfxIcon.style.cssText='flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:30px;margin:0;padding:0;pointer-events:auto';
 gfxIcon.onclick=e=>{e.stopPropagation();setGfx(LITE?'full':'lite')};
-$('bot').appendChild(gfxIcon);
 let shown='';
 function show(){
  const key=(all?Object.keys(all).length:'—')+'|'+opponent();if(key==shown&&gfxIcon.parentNode==who)return;shown=key;
- who.textContent='';
+ who.textContent='';who.appendChild(gfxIcon);
  const add=(t,css)=>{const d=document.createElement('span');d.textContent=t;d.style.cssText=css;who.appendChild(d)};
- add('🌐 المتصلون بالموقع: '+(all?Object.keys(all).length:'—'),'flex:none');
+ add('المتصلون: '+(all?Object.keys(all).length:'—'),'flex:none');
  add('•','flex:none;opacity:.5');
  add('الخصم: '+opponent(),'min-width:0;overflow:hidden;text-overflow:ellipsis');
 }

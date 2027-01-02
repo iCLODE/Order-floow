@@ -45,6 +45,19 @@ else load('sm_pokertable',m=>{
 /* ===== رقعة الرخام: board.glb من مجسم "A Beautiful Game" (Khronos glTF Sample Assets، رخصة CC BY 4.0) =====
    © 2020 ASWF / MaterialX Project، تحويل glTF: Ed Mackey */
 const oldBoard=sc.children.filter(o=>o.isMesh&&!o.userData.sq&&!o.userData.table&&o.position.x===0&&[0,5.65].includes(Math.abs(o.position.z)));
+/* حافة دائرية: يُقص ما خرج عن الدائرة من الإطار المربع، ويُكمل قرص رخامي جوانبها */
+function round(board,half){
+ const R=Math.max(5.95,half);
+ board.traverse(o=>{if(!o.isMesh)return;o.material=o.material.clone();
+  o.material.onBeforeCompile=s=>{
+   s.vertexShader='varying vec2 vRound;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvRound=(modelMatrix*vec4(transformed,1.)).xz;');
+   s.fragmentShader='varying vec2 vRound;\n'+s.fragmentShader.replace('void main() {','void main() {\nif(length(vRound)>'+R.toFixed(3)+')discard;');
+  };});
+ const map=tex(512,512,g=>{g.fillStyle='#2f3a34';g.fillRect(0,0,512,512);g.strokeStyle='rgba(190,205,195,.13)';
+  for(let i=0;i<90;i++){let x=Math.random()*512,y=Math.random()*512;g.lineWidth=.5+Math.random()*2;g.beginPath();g.moveTo(x,y);for(let j=0;j<5;j++){x+=Math.random()*60-20;y+=Math.random()*40-20;g.lineTo(x,y)}g.stroke()}});
+ const side=new T.MeshStandardMaterial({map,roughness:.35});
+ const disc=new T.Mesh(new T.CylinderGeometry(R,R,-TOP-.004,96),side);disc.position.y=(TOP-.004)/2;disc.userData.table=true;disc.raycast=()=>{};sc.add(disc);
+}
 load('board',m=>{
  m.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(m);
@@ -53,6 +66,7 @@ load('board',m=>{
  const surface=(hit?hit.point.y:box.max.y)-box.min.y;
  const k=1/.0624,ky=(.012-TOP)/surface; /* كل مربع = وحدة واحدة */
  m.scale.set(k,ky,k);m.position.y=TOP-box.min.y*ky;
+ round(m,(box.max.x-box.min.x)*k/2);
  /* ترقيم مطبوع على حافة الرقعة نفسها: a-h و 1-8 */
  m.updateMatrixWorld(true);
  const down=new T.Raycaster(),labels=[];
