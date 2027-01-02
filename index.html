@@ -216,7 +216,7 @@ function bake(g){
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
 const CROWD=LITE?1:.825; /* المقاسات نفسها في الوضعين */
-const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);if(LITE)g.add(iconFace(t,c));return g};
+const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);g.userData.knight=t=='n';if(LITE)g.add(iconFace(t,c));return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
@@ -517,7 +517,8 @@ function loop(){
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
  if(anim){anim.t=Math.min(1,anim.t+(LITE?.09:.05));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
- head.position.copy(cam.position);if(LITE)for(const g of pieces.children)g.rotation.y=th; /* الرموز قائمة أمام اللاعب من أي جهة */if(anim)ren.shadowMap.needsUpdate=true;
+ head.position.copy(cam.position);for(const g of pieces.children)if(LITE||g.userData.knight)g.rotation.y=th; /* وجه قرص الحصان نحو اللاعب دائماً */
+ /* الرموز قائمة أمام اللاعب من أي جهة */if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
 let low=false;
@@ -528,6 +529,7 @@ freePref=false;$('bFree').style.display='none';
 if(!LITE)new T.GLTFLoader().load('knight.glb?v=medal',f=>{
  for(const c of['w','b']){
   const m=f.scene.clone(),g=new T.Group();
+  m.rotation.x=-Math.PI/2; /* القرص نائم: وجه الحصان إلى الأعلى ورأسه بعيداً عن اللاعب */
   const s=new T.Box3().setFromObject(m).getSize(new T.Vector3());
   m.scale.multiplyScalar(Math.min(2.1/s.y,1.1/Math.max(s.x,s.z)));
   const b=new T.Box3().setFromObject(m),p=b.getCenter(new T.Vector3());
