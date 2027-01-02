@@ -95,3 +95,36 @@ if(LITE){
   const m=new T.Mesh(geo,mat);m.rotation.x=-Math.PI/2;m.position.y=.02;m.raycast=()=>{};g.add(m);g.userData.blob=true}dirty=true};
  draw();
 }
+
+/* الوضع الخفيف: القطعة تزحف إلى خصمها فيتكسر إلى شظايا */
+if(LITE){
+ const shard=new T.TetrahedronGeometry(.13),before=draw;let junk=[],turnNo=0;
+ const clear=()=>{turnNo++;for(const o of junk)sc.remove(o);junk=[]};
+ draw=anm=>{
+  clear();before(anm);
+  if(!anm||free||!anim)return;
+  const m=game.history({verbose:true}).pop();if(!m||!m.captured)return;
+  const[x,z]=pos(m.flags.includes('e')?m.to[0]+m.from[1]:m.to),a=anim,me=turnNo;
+  const loser=pieces.children[pieces.children.length-1];loser.visible=false; /* لا يظهر في الجانب قبل كسره */
+  const victim=piece(m.captured,m.color=='w'?'b':'w');victim.position.set(x,0,z);sc.add(victim);junk.push(victim);
+  let bits=null,start=0;
+  const step=now=>{
+   if(me!=turnNo)return;
+   if(!bits){
+    if(a.t<.72)return requestAnimationFrame(step);
+    let mat;victim.traverse(o=>{if(!mat&&o.isMesh)mat=o.material});
+    sc.remove(victim);start=now;
+    bits=[...Array(36)].map(()=>{const b=new T.Mesh(shard,mat),r=Math.random,h=r()*1.2;b.position.set(x+r()*.4-.2,h,z+r()*.4-.2);b.rotation.set(r()*6,r()*6,r()*6);b.userData.v=[r()*3-1.5,1+r()*2.5,r()*3-1.5];b.raycast=()=>{};sc.add(b);junk.push(b);return b});
+    if(navigator.vibrate)navigator.vibrate(50);
+   }
+   const s=(now-start)/1000;
+   for(const b of bits){const v=b.userData.v;
+    if(b.position.y>.07){v[1]-=.22;b.position.x+=v[0]*.02;b.position.y+=v[1]*.02;b.position.z+=v[2]*.02;b.rotation.x+=.15}
+    else b.position.y=.07;
+    b.scale.setScalar(Math.max(0,Math.min(1,(1.4-s)*2.5)))}
+   dirty=true;
+   if(s<1.4)requestAnimationFrame(step);else{clear();loser.visible=true}
+  };
+  requestAnimationFrame(step);
+ };
+}
