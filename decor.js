@@ -38,14 +38,17 @@ const load=(name,fn)=>L.load(name+'.glb',f=>{fn(f.scene);dirty=true},undefined,(
 /* userData.table يمنع حذفها مع الرقعة القديمة. المقاس يتسع للأوراق والأغراض حول الرقعة */
 if(LITE){/* قماش أخضر خالٍ من الأغراض، ورقعة رخام أبيض وأخضر داكن كما في الصورة */
  for(const o of[...sc.children])if(o.isMesh&&!o.userData.sq&&o.position.y<-.3&&(Math.abs(o.position.x)>4.6||Math.abs(o.position.z)>6))sc.remove(o);
- const felt=tex(256,256,g=>{g.fillStyle='#34502c';g.fillRect(0,0,256,256);for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.12)':'rgba(255,255,255,.07)';g.fillRect(Math.random()*256,Math.random()*256,2,2)}});
- felt.wrapS=felt.wrapT=T.RepeatWrapping;felt.repeat.set(5,5);
- const t=bx(40,.6,40,new T.MeshStandardMaterial({map:felt,roughness:.95}),0,TOP-.31,0);t.userData.table=true;t.raycast=()=>{};
- const face=tex(1024,1024,g=>{for(let r=0;r<8;r++)for(let f=0;f<8;f++){const light=(r+f)%2==0,x=f*128,y=r*128;g.save();g.beginPath();g.rect(x,y,128,128);g.clip();
-   g.fillStyle=light?'#e9e7e0':'#243531';g.fillRect(x,y,128,128);g.strokeStyle=light?'rgba(110,105,95,.22)':'rgba(190,215,205,.2)';
-   for(let i=0;i<5;i++){let a=x+Math.random()*128,b=y+Math.random()*128;g.lineWidth=.5+Math.random()*2;g.beginPath();g.moveTo(a,b);for(let j=0;j<5;j++){a+=Math.random()*46-14;b+=Math.random()*36-18;g.lineTo(a,b)}g.stroke()}g.restore()}});
+ const felt=tex(256,256,g=>{g.fillStyle='#31492a';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.07)':'rgba(255,255,255,.035)';g.fillRect(Math.random()*256,Math.random()*256,1,3)}});
+ felt.wrapS=felt.wrapT=T.RepeatWrapping;felt.repeat.set(6,6);
+ const t=bx(40,.6,40,new T.MeshBasicMaterial({map:felt,toneMapped:false}),0,TOP-.31,0);t.userData.table=true;t.raycast=()=>{};
+ /* رخام: غيوم ناعمة ثم عروق دقيقة متفرعة */
+ const face=tex(1024,1024,g=>{const R=Math.random;for(let r=0;r<8;r++)for(let f=0;f<8;f++){const light=(r+f)%2==0,x=f*128,y=r*128;g.save();g.beginPath();g.rect(x,y,128,128);g.clip();
+   g.fillStyle=light?'#dcd9d0':'#1e2e2b';g.fillRect(x,y,128,128);
+   for(let i=0;i<14;i++){const a=x+R()*128,b=y+R()*128,q=15+R()*45,c=light?'150,145,132':'95,125,115',grad=g.createRadialGradient(a,b,0,a,b,q);grad.addColorStop(0,'rgba('+c+',.2)');grad.addColorStop(1,'rgba('+c+',0)');g.fillStyle=grad;g.fillRect(x,y,128,128)}
+   for(let i=0;i<3;i++){let a=x+R()*128,b=y-10,dx=R()*2-1;for(let j=0;j<14;j++){const na=a+dx*9+R()*10-5,nb=b+8+R()*6;g.strokeStyle=light?'rgba(105,100,90,'+(.12+R()*.2)+')':'rgba(200,222,212,'+(.08+R()*.2)+')';g.lineWidth=.4+R()*1.3;g.beginPath();g.moveTo(a,b);g.quadraticCurveTo(a+R()*10-5,nb-5,na,nb);g.stroke();a=na;b=nb}}
+   g.restore()}});
  const plane=(w,m,y)=>{const o=new T.Mesh(new T.PlaneGeometry(w,w),m);o.rotation.x=-Math.PI/2;o.position.y=y;o.userData.table=true;o.raycast=()=>{};sc.add(o)};
- plane(8.14,new T.MeshBasicMaterial({color:col('#b89a55')}),.0135);plane(8,new T.MeshStandardMaterial({map:face,roughness:.4}),.015);
+ plane(8.14,new T.MeshBasicMaterial({color:col('#b89a55')}),.0135);plane(8,new T.MeshBasicMaterial({map:face,toneMapped:false}),.015);
 }
 else load('sm_pokertable',m=>{
  const size=new T.Box3().setFromObject(m).getSize(new T.Vector3()),s=40/size.x;

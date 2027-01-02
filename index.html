@@ -178,7 +178,15 @@ const h=new T.Shape();h.moveTo(-.24,0);h.bezierCurveTo(-.36,.25,-.36,.62,-.12,.8
 const HG=new T.ExtrudeGeometry(h,{depth:.14,bevelThickness:.11,bevelSize:.05,bevelSegments:8,curveSegments:24});HG.translate(0,0,-.07);
 const ball=new T.SphereGeometry(1,20,14),gem=new T.OctahedronGeometry(1,1),ringG={};
 /* ===== قطع الوضع الخفيف: أقراص برموز، كما في الصورة (الأبيض أحمر بنحاس، والأسود ذهبي) ===== */
-const tok={red:M('#bd1218',.32,.15),bronze:M('#8c5a36',.34,.9),gold:M('#c9a24c',.34,.9),dark:M('#22160c',.6,.3)};
+const tok={red:M('#a80f16',.38,.1),bronze:M('#96623c',.38,.85),gold:M('#d2a952',.36,.85),dark:M('#22160c',.6,.3)};
+if(LITE){ /* محيط استوديو فاتح خاص بالقطع، حتى يظهر الذهبي ذهبياً لا رمادياً */
+ const e=tex(512,256,g=>{const l=g.createLinearGradient(0,0,0,256);l.addColorStop(0,'#fff6e4');l.addColorStop(.45,'#b7a78c');l.addColorStop(1,'#4a4034');g.fillStyle=l;g.fillRect(0,0,512,256);g.fillStyle='#ffffff';g.fillRect(60,30,90,60);g.fillRect(330,50,60,40)});
+ e.mapping=T.EquirectangularReflectionMapping;const env=new T.PMREMGenerator(ren).fromEquirectangular(e).texture;
+ for(const m of Object.values(tok)){m.envMap=env;m.envMapIntensity=m.metalness>.5?1:.35}
+}
+/* رأس حصان منحوت: خطم وأذن وعرف */
+const horse=new T.Shape();horse.moveTo(-.14,-.22);horse.lineTo(.19,-.22);horse.bezierCurveTo(.25,-.04,.23,.12,.12,.19);horse.lineTo(.13,.29);horse.lineTo(.04,.22);
+horse.bezierCurveTo(-.06,.22,-.13,.15,-.17,.07);horse.lineTo(-.27,-.04);horse.bezierCurveTo(-.29,-.11,-.22,-.15,-.17,-.12);horse.bezierCurveTo(-.11,-.09,-.06,-.06,0,-.05);horse.bezierCurveTo(-.03,-.12,-.11,-.14,-.14,-.22);
 function coin(t,c,v){
  const g=new T.Group(),body=c=='w'?tok.red:tok.gold,top=c=='w'?tok.bronze:tok.gold;
  const put=(geo,m,x,y,z)=>add(geo,m,x,y,z,g);
@@ -187,10 +195,10 @@ function coin(t,c,v){
  const ball=(r,x,y,z,m)=>{const o=put(new T.SphereGeometry(r,24,16),m,x,y,z);return o};
  /* شكل مسطح (x يمين، y نحو الخصم) يبرز فوق القرص */
  const flat=(shape,m,s,x,y,z,d=.07)=>{const geo=new T.ExtrudeGeometry(shape,{depth:d,bevelThickness:.025,bevelSize:.02,bevelSegments:3,curveSegments:24});geo.rotateX(-Math.PI/2);put(geo,m,x,y,z).scale.set(s,1,s)};
- lathe([[0,0],[.39,0],[.39,.07],[.36,.11],[.31,.12],[.3,.18],[.25,.2],[0,.2]],body);
+ lathe([[0,0],[.37,0],[.39,.02],[.39,.07],[.375,.095],[.345,.11],[.315,.112],[.305,.14],[.3,.17],[.285,.19],[.255,.2],[0,.2]],body);ring(.35,.11,body,.012);
  if(t=='p'){lathe([[.2,.2],[.18,.25],[.11,.27],[0,.27]],body);ball(.12,0,.33,0,v?top:body)}
  else if(t=='r'){ring(.25,.23,top,.045);for(let i=0;i<8;i++){const a=i*Math.PI/4;const b=put(new T.BoxGeometry(.11,.09,.09),top,Math.cos(a)*.26,.27,Math.sin(a)*.26);b.rotation.y=-a+Math.PI/2}put(new T.CylinderGeometry(.18,.18,.02,32),top,0,.21,0)}
- else if(t=='n'){const m=put(HG,top,-.04,.27,.31);m.rotation.x=-Math.PI/2;m.scale.set(.6,.6,.75)}
+ else if(t=='n'){flat(horse,top,1.05,.01,.21,0,.08);ball(.022,-.05,.32,-.08,tok.dark);for(let i=0;i<4;i++){const o=put(new T.BoxGeometry(.09,.02,.018),tok.dark,.12-i*.012,.31,-.13+i*.065);o.rotation.y=-.6}}
  else if(t=='q'){const s=new T.Shape();s.absarc(0,0,.23,Math.PI*.4,Math.PI*1.85,false);s.quadraticCurveTo(-.1,-.14,Math.cos(Math.PI*.4)*.23,Math.sin(Math.PI*.4)*.23);flat(s,top,1,0,.21,0)}
  else if(t=='k'){const s=new T.Shape();for(let i=0;i<16;i++){const a=i*Math.PI/8+Math.PI/2,r=i%2?.17:.27;s[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}flat(s,top,1,0,.2,0);ring(.12,.29,top,.025);ball(.085,0,.3,0,top)}
  else if(v){for(let i=0;i<8;i++){const a=i*Math.PI/4,o=ball(.075,Math.cos(a)*.15,.23,Math.sin(a)*.15,top);o.scale.set(1.7,.6,.8);o.rotation.y=-a}ball(.07,0,.27,0,top)}
@@ -523,7 +531,7 @@ function loop(){
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
  if(anim){anim.t=Math.min(1,anim.t+(LITE?.09:.05));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
- head.position.copy(cam.position);if(anim)ren.shadowMap.needsUpdate=true;
+ head.position.copy(cam.position);if(LITE)for(const g of pieces.children)g.rotation.y=th; /* الرموز قائمة أمام اللاعب من أي جهة */if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
 let low=false;
@@ -549,8 +557,8 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=lite8"></script>
- <script src="decor.js?v=15"></script>
+ <script src="pieces.js?v=lite9"></script>
+ <script src="decor.js?v=16"></script>
 <script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
 <script src="players.js?v=gfx5"></script>
