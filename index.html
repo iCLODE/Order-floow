@@ -167,9 +167,9 @@ if(LITE){ /* محيط استوديو فاتح خاص بالقطع، حتى يظ�
 const ICON={
  r:['M24 88H76V78H69L65 44H72V18H61V27H55.5V18H44.5V27H39V18H28V44H35L31 78H24Z','M35 44H65M31 78H69'],
  n:['M34 88H78C80 58 76 30 56 19L55 8L46 18L39 11L38 23C30 31 25 43 15 58C13 66 21 72 28 68C34 63 41 62 49 57C47 70 35 73 34 88Z','M33 37h.1M20 61h.1M58 27C68 40 70 60 69 82'],
- b:['M24 90V82H38C31 74 27 66 28 56C30 40 42 30 50 20C58 30 70 40 72 56C73 66 69 74 62 82H76V90Z M50 7a7 7 0 1 0 .1 0Z','M50 42V64M40 52H60M38 73H62'],
+ b:['M24 90V82H38C31 74 27 66 28 56C30 40 42 30 50 20C58 30 70 40 72 56C73 66 69 74 62 82H76V90Z M50 7a7 7 0 1 0 .1 0Z','M38 73H62'],
  q:['M25 90V80L30 68L13 31L32 53L31 20L43 50L50 14L57 50L69 20L68 53L87 31L70 68L75 80V90Z M13 19a6 6 0 1 0 .1 0Z M31 8a6 6 0 1 0 .1 0Z M50 3a6 6 0 1 0 .1 0Z M69 8a6 6 0 1 0 .1 0Z M87 19a6 6 0 1 0 .1 0Z','M30 68Q50 61 70 68M27 80H73'],
- k:['M27 90V72C6 58 12 31 32 33C41 34 47 40 50 47C53 40 59 34 68 33C88 31 94 58 73 72V90Z M45 5H55V14H64V24H55V38H45V24H36V14H45Z','M27 72Q50 63 73 72M27 81Q50 75 73 81'],
+ k:['M27 90V72C6 58 12 31 32 33C41 34 47 40 50 47C53 40 59 34 68 33C88 31 94 58 73 72V90Z ','M27 72Q50 63 73 72M27 81Q50 75 73 81'],
  p:['M50 3L57 14V62H69V71H55V83A7 7 0 1 1 45 83V71H31V62H43V14Z','M50 18V58']
 };
 const faces={};
@@ -216,7 +216,7 @@ function bake(g){
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
 const CROWD=LITE?1:.825; /* المقاسات نفسها في الوضعين */
-const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);g.userData.knight=t=='n';if(LITE)g.add(iconFace(t,c));return g};
+const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);g.userData.knight=t=='n';g.userData.turn=c=='b'?Math.PI:0; /* حصان الرمادي يظهر مقلوباً فيُدار نصف دورة */if(LITE)g.add(iconFace(t,c));return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
@@ -516,8 +516,8 @@ function loop(){
  const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*(LITE?1.07:.842); /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
- if(anim){anim.t=Math.min(1,anim.t+(LITE?.09:.05));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
- head.position.copy(cam.position);for(const g of pieces.children)if(LITE||g.userData.knight)g.rotation.y=th; /* وجه قرص الحصان نحو اللاعب دائماً */
+ if(anim){anim.t=Math.min(1,anim.t+(LITE?.09:.051));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
+ head.position.copy(cam.position);for(const g of pieces.children)if(LITE||g.userData.knight)g.rotation.y=th+(LITE?0:g.userData.turn); /* وجه قرص الحصان نحو اللاعب دائماً */
  /* الرموز قائمة أمام اللاعب من أي جهة */if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
@@ -526,7 +526,7 @@ const quality=v=>{if(low===v)return;low=v;ren.setPixelRatio(v?(LITE?1.25:.8):Mat
 cv.addEventListener('pointermove',()=>{if(pts.size&&moved)quality(true)});
 for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>{if(!pts.size)quality(false)});
 freePref=false;$('bFree').style.display='none';
-if(!LITE)new T.GLTFLoader().load('knight.glb?v=medal',f=>{
+if(!LITE)new T.GLTFLoader().load('knight.glb?v=80k',f=>{
  for(const c of['w','b']){
   const m=f.scene.clone(),g=new T.Group();
   m.rotation.x=-Math.PI/2; /* القرص نائم: وجه الحصان إلى الأعلى ورأسه بعيداً عن اللاعب */
@@ -547,7 +547,7 @@ loop();
 </script>
  <script src="pieces.js?v=lite10"></script>
  <script src="decor.js?v=17"></script>
-<script>if(!LITE)document.write('<script src="fight.js?v=21"><\/script>')</script>
+<script>if(!LITE)document.write('<script src="fight.js?v=22"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
 <script src="players.js?v=gfx5"></script>
 <style>

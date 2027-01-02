@@ -212,7 +212,7 @@ function walk(move){
  function step(now){
   if(done)return;
   try{
-   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt;
+   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt*1.02; /* أسرع بـ2% */
    let q=hop(0),ground=false;
    if(t<STEP){ /* النزول من المنصة */
     const u=t/STEP,a=Math.sin(u*Math.PI);q=hop(a);
@@ -272,7 +272,7 @@ function slam(move){
  function step(now){
   if(done)return;
   try{
-   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt;
+   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt*1.02; /* أسرع بـ2% */
    const u=Math.min(1,t/HIT),h=ramp(0,.7,u),fall=Math.max(0,(u-.65)/.35);
    horse.position.set(x1+(x2-x1)*h,3.4*Math.sin(Math.min(1,u/.65)*Math.PI/2)*(1-fall*fall),z1+(z2-z1)*h);
    if(u==1&&!bits){bits=shatter(victim,new T.Vector3(x2-x1,0,z2-z1).normalize());sc.remove(victim);bits.forEach(b=>sc.add(b.m));if(navigator.vibrate)navigator.vibrate(80)}
