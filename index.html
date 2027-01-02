@@ -184,25 +184,32 @@ if(LITE){ /* محيط استوديو فاتح خاص بالقطع، حتى يظ�
  e.mapping=T.EquirectangularReflectionMapping;const env=new T.PMREMGenerator(ren).fromEquirectangular(e).texture;
  for(const m of Object.values(tok)){m.envMap=env;m.envMapIntensity=m.metalness>.5?1:.35}
 }
-/* رأس حصان منحوت: خطم وأذن وعرف */
-const horse=new T.Shape();horse.moveTo(-.14,-.22);horse.lineTo(.19,-.22);horse.bezierCurveTo(.25,-.04,.23,.12,.12,.19);horse.lineTo(.13,.29);horse.lineTo(.04,.22);
-horse.bezierCurveTo(-.06,.22,-.13,.15,-.17,.07);horse.lineTo(-.27,-.04);horse.bezierCurveTo(-.29,-.11,-.22,-.15,-.17,-.12);horse.bezierCurveTo(-.11,-.09,-.06,-.06,0,-.05);horse.bezierCurveTo(-.03,-.12,-.11,-.14,-.14,-.22);
-function coin(t,c,v){
- const g=new T.Group(),body=c=='w'?tok.red:tok.gold,top=c=='w'?tok.bronze:tok.gold;
- const put=(geo,m,x,y,z)=>add(geo,m,x,y,z,g);
- const lathe=(p,m)=>put(new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),40),m,0,0,0);
- const ring=(r,y,m,tube)=>{put(new T.TorusGeometry(r,tube,8,40),m,0,y,0).rotation.x=Math.PI/2};
- const ball=(r,x,y,z,m)=>{const o=put(new T.SphereGeometry(r,24,16),m,x,y,z);return o};
- /* شكل مسطح (x يمين، y نحو الخصم) يبرز فوق القرص */
- const flat=(shape,m,s,x,y,z,d=.07)=>{const geo=new T.ExtrudeGeometry(shape,{depth:d,bevelThickness:.025,bevelSize:.02,bevelSegments:3,curveSegments:24});geo.rotateX(-Math.PI/2);put(geo,m,x,y,z).scale.set(s,1,s)};
- lathe([[0,0],[.37,0],[.39,.02],[.39,.07],[.375,.095],[.345,.11],[.315,.112],[.305,.14],[.3,.17],[.285,.19],[.255,.2],[0,.2]],body);ring(.35,.11,body,.012);
- if(t=='p'){lathe([[.2,.2],[.18,.25],[.11,.27],[0,.27]],body);ball(.12,0,.33,0,v?top:body)}
- else if(t=='r'){ring(.25,.23,top,.045);for(let i=0;i<8;i++){const a=i*Math.PI/4;const b=put(new T.BoxGeometry(.11,.09,.09),top,Math.cos(a)*.26,.27,Math.sin(a)*.26);b.rotation.y=-a+Math.PI/2}put(new T.CylinderGeometry(.18,.18,.02,32),top,0,.21,0)}
- else if(t=='n'){flat(horse,top,1.05,.01,.21,0,.08);ball(.022,-.05,.32,-.08,tok.dark);for(let i=0;i<4;i++){const o=put(new T.BoxGeometry(.09,.02,.018),tok.dark,.12-i*.012,.31,-.13+i*.065);o.rotation.y=-.6}}
- else if(t=='q'){const s=new T.Shape();s.absarc(0,0,.23,Math.PI*.4,Math.PI*1.85,false);s.quadraticCurveTo(-.1,-.14,Math.cos(Math.PI*.4)*.23,Math.sin(Math.PI*.4)*.23);flat(s,top,1,0,.21,0)}
- else if(t=='k'){const s=new T.Shape();for(let i=0;i<16;i++){const a=i*Math.PI/8+Math.PI/2,r=i%2?.17:.27;s[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}flat(s,top,1,0,.2,0);ring(.12,.29,top,.025);ball(.085,0,.3,0,top)}
- else if(v){for(let i=0;i<8;i++){const a=i*Math.PI/4,o=ball(.075,Math.cos(a)*.15,.23,Math.sin(a)*.15,top);o.scale.set(1.7,.6,.8);o.rotation.y=-a}ball(.07,0,.27,0,top)}
- else{ring(.23,.21,top,.025);ball(.18,0,.2,0,top).scale.y=.8;put(new T.BoxGeometry(.06,.05,.22),tok.dark,.04,.34,-.02).rotation.y=-.7}
+/* رموز مسطحة واضحة على وجه القرص (رسم خاص باللعبة) على لوحة 100×100 */
+const ICON={
+ r:['M24 88H76V78H69L65 44H72V18H61V27H55.5V18H44.5V27H39V18H28V44H35L31 78H24Z','M35 44H65M31 78H69'],
+ n:['M34 88H78C80 58 76 30 56 19L55 8L46 18L39 11L38 23C30 31 25 43 15 58C13 66 21 72 28 68C34 63 41 62 49 57C47 70 35 73 34 88Z','M33 37h.1M20 61h.1M58 27C68 40 70 60 69 82'],
+ b:['M24 90V82H38C31 74 27 66 28 56C30 40 42 30 50 20C58 30 70 40 72 56C73 66 69 74 62 82H76V90Z M50 7a7 7 0 1 0 .1 0Z','M50 42V64M40 52H60M38 73H62'],
+ q:['M25 90V80L30 68L13 31L32 53L31 20L43 50L50 14L57 50L69 20L68 53L87 31L70 68L75 80V90Z M13 19a6 6 0 1 0 .1 0Z M31 8a6 6 0 1 0 .1 0Z M50 3a6 6 0 1 0 .1 0Z M69 8a6 6 0 1 0 .1 0Z M87 19a6 6 0 1 0 .1 0Z','M30 68Q50 61 70 68M27 80H73'],
+ k:['M27 90V72C6 58 12 31 32 33C41 34 47 40 50 47C53 40 59 34 68 33C88 31 94 58 73 72V90Z M45 5H55V14H64V24H55V38H45V24H36V14H45Z','M27 72Q50 63 73 72M27 81Q50 75 73 81'],
+ p:['M50 3L57 14V62H69V71H55V83A7 7 0 1 1 45 83V71H31V62H43V14Z','M50 18V58']
+};
+const faces={};
+function iconFace(t,c){
+ const key=t+c;
+ if(!faces[key]){const red=c=='w',fill=red?'#fff6e0':'#1c1206',line=red?'#2a0505':'#fff0c4';
+  const map=tex(256,256,g=>{g.scale(2.56,2.56);g.lineJoin=g.lineCap='round';
+   const shape=()=>{const p=new Path2D(ICON[t][0]);g.strokeStyle=line;g.lineWidth=5;g.stroke(p);g.fillStyle=fill;g.fill(p);g.strokeStyle=line;g.lineWidth=2.8;g.stroke(new Path2D(ICON[t][1]))};
+   if(t=='p')for(const a of[-Math.PI/4,Math.PI/4]){g.save();g.translate(50,50);g.rotate(a);g.translate(-50,-50);shape();g.restore()}
+   else shape()});
+  map.anisotropy=ren.capabilities.getMaxAnisotropy();
+  faces[key]=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});}
+ const m=new T.Mesh(faceGeo,faces[key]);m.rotation.x=-Math.PI/2;m.position.y=.215;return m;
+}
+const faceGeo=new T.PlaneGeometry(.58,.58);
+function coin(t,c){
+ const g=new T.Group(),body=c=='w'?tok.red:tok.gold;
+ add(new T.LatheGeometry([[0,0],[.39,0],[.41,.02],[.41,.09],[.39,.13],[.35,.15],[.34,.19],[.32,.21],[0,.21]].map(([r,y])=>new T.Vector2(r,y)),48),body,0,0,0,g);
+ add(new T.TorusGeometry(.345,.016,8,48),c=='w'?tok.bronze:tok.gold,0,.19,0,g).rotation.x=Math.PI/2;
  return g;
 }
 function build(t,c,v){
@@ -230,7 +237,7 @@ function bake(g){
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
 const CROWD=LITE?1:.825; /* المقاسات نفسها في الوضعين */
-const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);return g};
+const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);if(LITE)g.add(iconFace(t,c));return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
@@ -557,7 +564,7 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=lite9"></script>
+ <script src="pieces.js?v=lite10"></script>
  <script src="decor.js?v=16"></script>
 <script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
