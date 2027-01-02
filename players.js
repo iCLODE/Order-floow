@@ -74,7 +74,7 @@ setInterval(()=>{
 show();
 /* هاتف واحد: بعد كل حركة يدور المنظر إلى صاحب الدور */
 const view=()=>(mode=='l'?game.turn():side())=='b'?Math.PI:0;
-$('bView').onclick=()=>{pts.clear();moved=false;sel=null;mark();zm=1;tx=tz=0;ph=.5;th=view();dirty=true};
+$('bView').onclick=()=>{pts.clear();moved=false;sel=null;mark();zm=1;tx=tz=0;ph=LITE?.05:.5;th=view();dirty=true};
 let turned='w',spin=null;
 function rotate(now){
  requestAnimationFrame(rotate);

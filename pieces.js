@@ -106,7 +106,7 @@ if(LITE){
   const m=game.history({verbose:true}).pop();if(!m||!m.captured)return;
   const[x,z]=pos(m.flags.includes('e')?m.to[0]+m.from[1]:m.to),a=anim,me=turnNo;
   const loser=pieces.children[pieces.children.length-1];loser.visible=false; /* لا يظهر في الجانب قبل كسره */
-  const victim=piece(m.captured,m.color=='w'?'b':'w');victim.position.set(x,0,z);sc.add(victim);junk.push(victim);
+  const vc=m.color=='w'?'b':'w',victim=piece(m.captured,vc,look(m.captured,vc,m.to));victim.position.set(x,0,z);sc.add(victim);junk.push(victim);
   let bits=null,start=0;
   const step=now=>{
    if(me!=turnNo)return;

@@ -177,7 +177,28 @@ const GEO={};for(const k in PR)GEO[k]=new T.LatheGeometry(base.concat(PR[k]).map
 const h=new T.Shape();h.moveTo(-.24,0);h.bezierCurveTo(-.36,.25,-.36,.62,-.12,.82);h.lineTo(-.1,1.02);h.lineTo(.02,.88);h.bezierCurveTo(.2,.84,.28,.68,.44,.5);h.bezierCurveTo(.48,.4,.4,.3,.3,.33);h.bezierCurveTo(.2,.42,.1,.44,0,.4);h.bezierCurveTo(.04,.24,.24,.18,.24,0);
 const HG=new T.ExtrudeGeometry(h,{depth:.14,bevelThickness:.11,bevelSize:.05,bevelSegments:8,curveSegments:24});HG.translate(0,0,-.07);
 const ball=new T.SphereGeometry(1,20,14),gem=new T.OctahedronGeometry(1,1),ringG={};
-function build(t,c){
+/* ===== قطع الوضع الخفيف: أقراص برموز، كما في الصورة (الأبيض أحمر بنحاس، والأسود ذهبي) ===== */
+const tok={red:M('#bd1218',.32,.15),bronze:M('#8c5a36',.34,.9),gold:M('#c9a24c',.34,.9),dark:M('#22160c',.6,.3)};
+function coin(t,c,v){
+ const g=new T.Group(),body=c=='w'?tok.red:tok.gold,top=c=='w'?tok.bronze:tok.gold;
+ const put=(geo,m,x,y,z)=>add(geo,m,x,y,z,g);
+ const lathe=(p,m)=>put(new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),40),m,0,0,0);
+ const ring=(r,y,m,tube)=>{put(new T.TorusGeometry(r,tube,8,40),m,0,y,0).rotation.x=Math.PI/2};
+ const ball=(r,x,y,z,m)=>{const o=put(new T.SphereGeometry(r,24,16),m,x,y,z);return o};
+ /* شكل مسطح (x يمين، y نحو الخصم) يبرز فوق القرص */
+ const flat=(shape,m,s,x,y,z,d=.07)=>{const geo=new T.ExtrudeGeometry(shape,{depth:d,bevelThickness:.025,bevelSize:.02,bevelSegments:3,curveSegments:24});geo.rotateX(-Math.PI/2);put(geo,m,x,y,z).scale.set(s,1,s)};
+ lathe([[0,0],[.39,0],[.39,.07],[.36,.11],[.31,.12],[.3,.18],[.25,.2],[0,.2]],body);
+ if(t=='p'){lathe([[.2,.2],[.18,.25],[.11,.27],[0,.27]],body);ball(.12,0,.33,0,v?top:body)}
+ else if(t=='r'){ring(.25,.23,top,.045);for(let i=0;i<8;i++){const a=i*Math.PI/4;const b=put(new T.BoxGeometry(.11,.09,.09),top,Math.cos(a)*.26,.27,Math.sin(a)*.26);b.rotation.y=-a+Math.PI/2}put(new T.CylinderGeometry(.18,.18,.02,32),top,0,.21,0)}
+ else if(t=='n'){const m=put(HG,top,-.04,.27,.31);m.rotation.x=-Math.PI/2;m.scale.set(.6,.6,.75)}
+ else if(t=='q'){const s=new T.Shape();s.absarc(0,0,.23,Math.PI*.4,Math.PI*1.85,false);s.quadraticCurveTo(-.1,-.14,Math.cos(Math.PI*.4)*.23,Math.sin(Math.PI*.4)*.23);flat(s,top,1,0,.21,0)}
+ else if(t=='k'){const s=new T.Shape();for(let i=0;i<16;i++){const a=i*Math.PI/8+Math.PI/2,r=i%2?.17:.27;s[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}flat(s,top,1,0,.2,0);ring(.12,.29,top,.025);ball(.085,0,.3,0,top)}
+ else if(v){for(let i=0;i<8;i++){const a=i*Math.PI/4,o=ball(.075,Math.cos(a)*.15,.23,Math.sin(a)*.15,top);o.scale.set(1.7,.6,.8);o.rotation.y=-a}ball(.07,0,.27,0,top)}
+ else{ring(.23,.21,top,.025);ball(.18,0,.2,0,top).scale.y=.8;put(new T.BoxGeometry(.06,.05,.22),tok.dark,.04,.34,-.02).rotation.y=-.7}
+ return g;
+}
+function build(t,c,v){
+ if(LITE)return coin(t,c,v);
  const g=new T.Group(),m=c=='w'?(LITE?gold:porph):silver,jewel=c=='w'?(LITE?gold:ruby):onyx; /* الخفيف: ذهبي بدل الأحمر */add(GEO[t],m,0,0,0,g);
  const ring=(r,y,tube=.022)=>add(ringG[r+'_'+tube]=ringG[r+'_'+tube]||new T.TorusGeometry(r,tube,8,48),c=='w'?gold:onyx,0,y,0,g).rotation.x=Math.PI/2;
  const orb=(r,x,y,z,mat,geo=ball,p=g)=>add(geo,mat,x,y,z,p).scale.setScalar(r);
@@ -200,8 +221,8 @@ function bake(g){
  return out;
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
-const CROWD=.825; /* المقاسات نفسها في الوضعين */
-const piece=(t,c)=>{const g=(cache[t+c]=cache[t+c]||bake(build(t,c))).clone();g.scale.setScalar(CROWD);return g};
+const CROWD=LITE?1:.825; /* المقاسات نفسها في الوضعين */
+const piece=(t,c,v='')=>{const g=(cache[t+c+v]=cache[t+c+v]||bake(build(t,c,v))).clone();g.scale.setScalar(CROWD);return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
 const pieces=new T.Group(),marks=new T.Group();sc.add(pieces,marks);
@@ -209,7 +230,7 @@ let dirty=true,seen='',bot=null,sel=null,anim=null,mode='l',role='w',room=null,r
 const say=t=>$('net').textContent=t,side=()=>role=='b'||role=='hb'?'b':'w';
 function draw(anm){
  pieces.clear();anim=null;ren.shadowMap.needsUpdate=true;const hist=free?[]:game.history({verbose:true}),last=free?free.last:hist[hist.length-1];
- game.board().forEach((row,r)=>row.forEach((p,f)=>{if(!p)return;const sq='abcdefgh'[f]+(8-r),g=piece(p.type,p.color),[x,z]=pos(sq);g.position.set(x,0,z);g.traverse(o=>o.userData.sq=sq);pieces.add(g);
+ game.board().forEach((row,r)=>row.forEach((p,f)=>{if(!p)return;const sq='abcdefgh'[f]+(8-r),g=piece(p.type,p.color,look(p.type,p.color,sq)),[x,z]=pos(sq);g.position.set(x,0,z);g.traverse(o=>o.userData.sq=sq);pieces.add(g);
   if(anm&&last&&sq==last.to){const[a,b]=pos(last.from);anim={g,a,b,x,z,t:0}}}));
  const castle=last&&/[kq]/.test(last.flags);
  if(anim&&castle){const r=last.to[1],k=last.flags.includes('k'),to=(k?'f':'d')+r,g=pieces.children.find(o=>o.userData.sq==to),[a]=pos((k?'h':'a')+r),[x,z]=pos(to);anim.rook={g,a,x,z}}
@@ -221,9 +242,13 @@ function draw(anm){
 /* سطر الدور والنتيجة بأسماء اللاعبين */
 function showTurn(){
  const last=free?free.last:game.history({verbose:true}).pop(),castle=last&&/[kq]/.test(last.flags);
- const who=c=>(window.playerName&&playerName(c))||(c=='w'?'الذهبي':'الفضي');
+ const who=c=>(window.playerName&&playerName(c))||(c=='w'?(LITE?'الأحمر':'الذهبي'):(LITE?'الذهبي':'الفضي'));
  $('st').textContent=free?(getResult()?'أُكل الملك! فاز '+who(getResult()):'حركة حرة'):game.in_checkmate()?'كش مات! فاز '+who(game.turn()=='w'?'b':'w'):game.game_over()?'تعادل':'دور '+who(game.turn())+(game.in_check()?' – كش ملك':'')+(castle?' (تبييت: حركة قانونية للملك والقلعة)':'');
 }
+/* الفيل: رمز مختلف لكل لون مربع كما في الصورة. البيدق الأحمر: رأس نحاسي بالتناوب */
+function look(t,c,sq){if(!LITE)return'';const f='abcdefgh'.indexOf(sq[0]),dark=(f+ +sq[1])%2==1;
+ return(t=='b'&&(c=='w'?!dark:dark))||(t=='p'&&c=='w'&&f%2)?'alt':''}
+if(LITE)Object.assign(ROLE,{w:'الأحمر (صاحب الغرفة)',b:'الذهبي',hw:'مساعد الأحمر',hb:'مساعد الذهبي'});
 function mark(){
  dirty=true;marks.clear();
  const disc=(sq,c,r,o,square)=>{const[x,z]=pos(sq);add(square?new T.PlaneGeometry(.94,.94):new T.CircleGeometry(r,32),new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}),x,.02,z,marks).rotation.x=-Math.PI/2};
@@ -436,12 +461,12 @@ function startAI(skill,time){
  local();store('last','a');load('');draw();mode='a';role='w';say('جارٍ تحميل محرك Stockfish…');
  try{const w=bot=new Worker(URL.createObjectURL(new Blob(["importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js')"],{type:'text/javascript'})));w.time=time;
   w.onerror=()=>say('تعذّر تحميل المحرك. تأكد من الإنترنت.');
-  w.onmessage=e=>{if(w!==bot)return;const t=String(e.data);if(t=='readyok'){say('دورك. أنت الذهبي.');think()}
+  w.onmessage=e=>{if(w!==bot)return;const t=String(e.data);if(t=='readyok'){say('دورك. أنت '+(LITE?'الأحمر':'الذهبي')+'.');think()}
    const m=t.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);if(m&&game.turn()=='b'){game.move({from:m[1],to:m[2],promotion:m[3]||'q'});draw(true);say('دورك.');over()}};
   w.postMessage('uci');w.postMessage('setoption name Skill Level value '+skill);w.postMessage('isready');
  }catch(e){say('المتصفح لا يدعم المحرك.')}
 }
-$('bAI').onclick=()=>ask('اختر المستوى','أنت تلعب بالقطع الذهبية.',[['سهل',()=>startAI(0,200)],['متوسط',()=>startAI(8,700)],['أقصى قوة',()=>startAI(20,3000)],['إلغاء']]);
+$('bAI').onclick=()=>ask('اختر المستوى','أنت تلعب بالقطع '+(LITE?'الحمراء':'الذهبية')+'.',[['سهل',()=>startAI(0,200)],['متوسط',()=>startAI(8,700)],['أقصى قوة',()=>startAI(20,3000)],['إلغاء']]);
 function join(code){if(!/^[a-z0-9]{4,12}$/.test(code))return say('الرمز غير صحيح.');withName(()=>{rooms[code]=rooms[code]||{t:Date.now()};saveRooms();open(code)})}
 function local(){leave();mode='l';room=null;result=null;th=0;load(fresh());setURL(location.pathname);say('لاعبان على هذا الهاتف.');draw()}
 $('bNew').onclick=()=>withName(()=>{const c=Math.random().toString(36).slice(2,8);rooms[c]={host:true,role:'w',pgn:fresh(),members:{},t:Date.now()};saveRooms();open(c)});
@@ -469,7 +494,7 @@ function tap(sq){
 }
 
 /* الكاميرا واللمس */
-let th=0,ph=.5,zm=1,tx=0,tz=0,camD=30,moved=false;const pts=new Map(),ray=new T.Raycaster(),cv=ren.domElement;
+let th=0,ph=LITE?.05:.5,zm=1,tx=0,tz=0,camD=30,moved=false;const pts=new Map(),ray=new T.Raycaster(),cv=ren.domElement;
 function fit(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();dirty=true}addEventListener('resize',fit);fit();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
@@ -491,13 +516,13 @@ addEventListener('keydown',e=>{
 });
 $('bMenu').onclick=()=>{const m=$('menu');m.style.display=m.style.display=='none'?'block':'none'};
 $('menu').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')$('menu').style.display='none'});
-$('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=side()=='b'?Math.PI:0;dirty=true};
+$('bView').onclick=()=>{zm=1;tx=tz=0;ph=LITE?.05:.5;th=side()=='b'?Math.PI:0;dirty=true};
 function loop(){
  requestAnimationFrame(loop);
- const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*.842; /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
+ const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*(LITE?1.07:.842); /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
- if(anim){anim.t=Math.min(1,anim.t+(LITE?.03:.05));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
+ if(anim){anim.t=Math.min(1,anim.t+(LITE?.09:.05));const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook||LITE?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,(LITE?0:1)*Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
  head.position.copy(cam.position);if(anim)ren.shadowMap.needsUpdate=true;
  ren.render(sc,cam);
 }
@@ -524,11 +549,11 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=lite7"></script>
- <script src="decor.js?v=14"></script>
+ <script src="pieces.js?v=lite8"></script>
+ <script src="decor.js?v=15"></script>
 <script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
-<script src="players.js?v=gfx4"></script>
+<script src="players.js?v=gfx5"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}
