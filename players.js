@@ -46,8 +46,15 @@ window.playerName=c=>{
  const seat=c=='b'&&r.host&&Object.values(r.members||{}).find(m=>m.role=='b');
  return (seat&&clean(seat.name))||(c!=side()?r.opp:'')||'';
 };
+/* أيقونة الرسوم في الشريط السفلي. تُنشأ مرة واحدة ولا يُعاد بناء الشريط إلا إذا تغير نصه، حتى لا تضيع اللمسة */
+const gfxIcon=document.createElement('button');
+gfxIcon.textContent=LITE?'🪶':'✨';gfxIcon.title=LITE?'رسوم خفيفة: اضغط للقوية':'رسوم قوية: اضغط للخفيفة';gfxIcon.setAttribute('aria-label',gfxIcon.title);
+gfxIcon.style.cssText='flex:none;min-width:44px;padding:4px 10px;font-size:20px;pointer-events:auto';
+gfxIcon.onclick=e=>{e.stopPropagation();setGfx(LITE?'full':'lite')};
+let shown='';
 function show(){
- who.textContent='';
+ const key=(all?Object.keys(all).length:'—')+'|'+opponent();if(key==shown&&gfxIcon.parentNode==who)return;shown=key;
+ who.textContent='';who.appendChild(gfxIcon);
  const add=(t,css)=>{const d=document.createElement('span');d.textContent=t;d.style.cssText=css;who.appendChild(d)};
  add('🌐 المتصلون بالموقع: '+(all?Object.keys(all).length:'—'),'flex:none');
  add('•','flex:none;opacity:.5');

@@ -200,7 +200,7 @@ function bake(g){
  return out;
 }
 /* تكبير المربعات: الكاميرا أقرب بنسبة 1/CROWD والشخصيات أصغر بـ CROWD، فيبقى حجمها على الشاشة ويتسع مربعها */
-const CROWD=LITE?.8:1;
+const CROWD=LITE?.726:.907;
 const piece=(t,c)=>{const g=(cache[t+c]=cache[t+c]||bake(build(t,c))).clone();g.scale.setScalar(CROWD);return g};
 /* الرسم */
 const pos=s=>[s.charCodeAt(0)-97-3.5,4.5-+s[1]];
@@ -476,13 +476,13 @@ const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)
 cv.onpointerdown=e=>{if(e.isPrimary)pts.clear();try{cv.setPointerCapture(e.pointerId)}catch(x){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});moved=pts.size>1};
 cv.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;
  if(pts.size>1){const a=two();p.x=e.clientX;p.y=e.clientY;const b=two(),u=2*camD*Math.tan(cam.fov*Math.PI/360)/innerHeight,mx=(b.x-a.x)*u,my=(b.y-a.y)*u;
-  zm=clamp(zm*b.d/a.d,.7,3.5);tx=clamp(tx-mx*Math.cos(th)-my*Math.sin(th),-5,5);tz=clamp(tz+mx*Math.sin(th)-my*Math.cos(th),-6,6);if(zm<=1.02)tx=tz=0;return}
+  zm=clamp(zm*b.d/a.d,.45,3.5);tx=clamp(tx-mx*Math.cos(th)-my*Math.sin(th),-5,5);tz=clamp(tz+mx*Math.sin(th)-my*Math.cos(th),-6,6);if(zm<=1.02)tx=tz=0;return}
  if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>10)moved=true;
  if(moved){th-=dx*.007;ph=clamp(ph-dy*.005,.05,1.1)}p.x=e.clientX;p.y=e.clientY};
 cv.onpointerup=e=>{if(!pts.delete(e.pointerId)||pts.size||moved)return;ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const hit=ray.intersectObjects(sc.children,true).find(i=>i.object.userData.sq);if(hit)tap(hit.object.userData.sq)};
 cv.onpointercancel=e=>pts.delete(e.pointerId);
 /* في الحاسوب: عجلة الفأرة للتقريب والإبعاد */
-cv.addEventListener('wheel',e=>{e.preventDefault();zm=clamp(zm*Math.exp(-e.deltaY*(e.deltaMode?.04:.0012)),.7,3.5);if(zm<=1.02)tx=tz=0;dirty=true},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();zm=clamp(zm*Math.exp(-e.deltaY*(e.deltaMode?.04:.0012)),.45,3.5);if(zm<=1.02)tx=tz=0;dirty=true},{passive:false});
 /* أسهم الكيبورد: يمين/يسار تدوير، أعلى/أسفل إمالة */
 addEventListener('keydown',e=>{
  const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,-.07],ArrowDown:[0,.07]}[e.key];
@@ -494,7 +494,7 @@ $('menu').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')$('menu').s
 $('bView').onclick=()=>{zm=1;tx=tz=0;ph=.5;th=side()=='b'?Math.PI:0;dirty=true};
 function loop(){
  requestAnimationFrame(loop);
- const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*(LITE?.91:CROWD); /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
+ const k=Math.tan(cam.fov*Math.PI/360),d=camD=Math.max(4.7/(k*cam.aspect),6.2/k)/zm*(LITE?.843:.926); /* الخفيف: تقريب 10% فقط حتى لا تخرج المربعات من الشاشة */
  const key=[th,ph,d,tx,tz].join();if(!dirty&&!anim&&key==seen)return;dirty=false;seen=key;
  cam.position.set(tx+d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),tz+d*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,0,tz);
  if(anim){anim.t=Math.min(1,anim.t+.05);const u=anim.t*anim.t*(3-2*anim.t);anim.g.position.set(anim.a+(anim.x-anim.a)*u,anim.rook?0:Math.sin(u*Math.PI)*.9,anim.b+(anim.z-anim.b)*u);const q=anim.rook;if(q)q.g.position.set(q.a+(q.x-q.a)*u,Math.sin(u*Math.PI)*1.6,q.z);if(anim.t==1){anim=null;dirty=true;ren.shadowMap.needsUpdate=true}}
@@ -524,11 +524,11 @@ const hashCode=link&&link[2];
 if(hashCode){if(rooms[hashCode])open(hashCode);else join(hashCode)}
 loop();
 </script>
- <script src="pieces.js?v=lite5"></script>
+ <script src="pieces.js?v=lite6"></script>
  <script src="decor.js?v=12"></script>
 <script>if(!LITE)document.write('<script src="fight.js?v=20"><\/script>')</script>
 <script src="lobby.js?v=9"></script>
-<script src="players.js?v=4"></script>
+<script src="players.js?v=gfx1"></script>
 <style>
 /* شكل الأشرطة */
 .bar.box{background:rgba(30,31,18,.84);border:1px solid #8c7640;border-radius:18px;padding:10px;box-shadow:0 4px 14px #0007}
